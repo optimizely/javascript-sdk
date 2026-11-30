@@ -35,14 +35,16 @@ jobs:
       packages: write
     steps:
       - name: Checkout branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      # No npm cache, so nothing from an earlier run can affect what gets
+      # published to GHR (same as release.yml).
+      - name: Set up Node and npm
+        uses: ./.github/actions/setup-node-npm
         with:
-          node-version: 18
+          cache: ''
 
       - name: Configure GitHub Package Registry auth
         run: echo "//npm.pkg.github.com/:_authToken=\${NODE_AUTH_TOKEN}" >> ~/.npmrc
@@ -71,7 +73,10 @@ jobs:
             # npm pack writes the tarball filename to stdout and notices/errors to
             # stderr; keep stderr visible so pack failures (auth/404/network) show
             # in the logs. pipefail (set above) makes a failed pack abort the job.
-            tarball=$(npm pack "${pkg}@${v}" --registry "$npm_registry" | tail -n1)
+            # --min-release-age=0 overrides the repo's .npmrc age limit. These are
+            # our own published versions, and one that just reached npm (e.g. its
+            # GHR publish failed) must still be copyable.
+            tarball=$(npm pack "${pkg}@${v}" --registry "$npm_registry" --min-release-age=0 | tail -n1)
             scripts/publish.sh "$gpr_registry" "$tarball"
             rm -f "$tarball"
             echo "::endgroup::"
