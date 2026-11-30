@@ -23,9 +23,9 @@ const fs = require('fs');
 const rootDir = path.join(__dirname, '..');
 const exampleDir = path.join(rootDir, 'examples', 'node-commonjs');
 
-// npm runs with an argument list and no shell, so a path with a space or a shell character in it (the repo
-// folder, the tarball) is passed as one argument and can't change the command. npm is npm.cmd on Windows,
-// which Node only runs through a shell.
+// npm runs with an argument list and no shell, so each argument stays one argument. npm is npm.cmd on Windows,
+// which Node only runs through a shell, and a shell joins the arguments without escaping them. So no part of the
+// checkout path may be an argument: the tarball is passed relative to the example folder (see tarballArg).
 const isWindows = process.platform === 'win32';
 const NPM = isWindows ? 'npm.cmd' : 'npm';
 
@@ -100,7 +100,10 @@ function main() {
   }
 
   console.log('\nInstalling SDK tarball in cjs-example...');
-  run(['install', '--no-save', '--no-package-lock', tarballPath], exampleDir);
+  // Relative to the example folder, e.g. ../../optimizely-optimizely-sdk-6.7.1.tgz, so the (possibly unsafe)
+  // checkout path is not part of the command line.
+  const tarballArg = path.relative(exampleDir, tarballPath);
+  run(['install', '--no-save', '--no-package-lock', tarballArg], exampleDir);
 
   if (!skipRun) {
     console.log('\nRunning cjs-example...');
