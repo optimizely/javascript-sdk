@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-const { execSync, spawn } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
@@ -25,14 +25,21 @@ const exampleDir = path.join(rootDir, 'examples', 'typescript');
 
 let datafileServer = null;
 
-function run(command, cwd) {
+// npm runs with an argument list and no shell, so a path with a space or a shell character in it (the repo
+// folder, the tarball) is passed as one argument and can't change the command. npm is npm.cmd on Windows,
+// which Node only runs through a shell.
+const isWindows = process.platform === 'win32';
+const NPM = isWindows ? 'npm.cmd' : 'npm';
+
+function run(args, cwd) {
+  const command = `npm ${args.join(' ')}`;
   console.log(`\n> ${command}`);
   console.log(`  (in ${cwd})\n`);
   try {
-    execSync(command, {
+    execFileSync(NPM, args, {
       cwd,
       stdio: 'inherit',
-      shell: true
+      shell: isWindows
     });
   } catch (error) {
     console.error(`\nError executing: ${command}`);
@@ -41,18 +48,18 @@ function run(command, cwd) {
   }
 }
 
-function runQuiet(command, cwd) {
+function runQuiet(args, cwd) {
   try {
-    const output = execSync(command, {
+    const output = execFileSync(NPM, args, {
       cwd,
       encoding: 'utf8',
-      shell: true
+      shell: isWindows
     }).trim();
     // npm pack outputs the tarball filename on the last line
     const lines = output.split('\n');
     return lines[lines.length - 1].trim();
   } catch (error) {
-    console.error(`\nError executing: ${command}`);
+    console.error(`\nError executing: npm ${args.join(' ')}`);
     cleanup();
     process.exit(1);
   }
@@ -103,26 +110,26 @@ async function main() {
   console.log('=== Building SDK and Running TypeScript Example ===\n');
 
   console.log('Installing SDK dependencies...');
-  run('npm install', rootDir);
+  run(['install'], rootDir);
 
   console.log('\nPacking SDK tarball...');
-  const packOutput = runQuiet('npm pack', rootDir);
+  const packOutput = runQuiet(['pack'], rootDir);
   const tarballPath = path.join(rootDir, packOutput);
   console.log(`Created: ${packOutput}`);
 
   console.log('\nInstalling ts-example devDependencies...');
-  run('npm ci', exampleDir);
+  run(['ci'], exampleDir);
 
   console.log('\nInstalling SDK tarball in ts-example...');
-  run(`npm install --no-save --no-package-lock ${tarballPath}`, exampleDir);
+  run(['install', '--no-save', '--no-package-lock', tarballPath], exampleDir);
 
   console.log('\nBuilding ts-example...');
-  run('npm run build', exampleDir);
+  run(['run', 'build'], exampleDir);
 
   await startDatafileServer();
 
   console.log('\nRunning ts-example...');
-  run('npm start', exampleDir);
+  run(['start'], exampleDir);
 
   console.log('\nCleaning up tarball...');
   fs.unlinkSync(tarballPath);

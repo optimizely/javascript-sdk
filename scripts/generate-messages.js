@@ -90,9 +90,25 @@ function buildOutputAst(exports) {
   return factory.createSourceFile(statements, factory.createToken(ts.SyntaxKind.EndOfFileToken), ts.NodeFlags.None);
 }
 
+// The input is a command line argument. Only a TypeScript source is accepted, and never a generated file, so the
+// script only reads a .ts file and only writes <name>.gen.ts next to it.
+function assertTypeScriptSource(filePath) {
+  const { name, ext } = path.parse(filePath);
+  if (ext !== '.ts' || name.endsWith('.gen')) {
+    console.error(`generate-messages.js: expected a .ts source file that is not a generated .gen.ts file, got: ${filePath}`);
+    process.exit(1);
+  }
+}
+
 function generate(filePath) {
+  assertTypeScriptSource(filePath);
+
+  // The path is checked above and chosen by whoever runs this script on their own machine, not by remote input.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const absPath = path.resolve(filePath);
   const parsed = path.parse(absPath);
+  // parsed.dir and parsed.name come from the checked path above, and <name>.gen.ts is written next to the input.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const genPath = path.join(parsed.dir, `${parsed.name}.gen${parsed.ext}`);
 
   console.log('generating messages for:', absPath);

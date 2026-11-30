@@ -57,6 +57,9 @@ const RN_IMPORT_SHIM_DIR = 'import.react_native';
 // Shim paths relative to the shim directory, without extension. Shims are named after their package, so
 // a scoped package's shim is in a subdirectory, e.g. '@react-native-async-storage/async-storage'.
 const listShims = (subdir = '') =>
+  // subdir only comes from readdirSync of this directory in the repo (a directory entry name never contains a
+  // path separator or '..'), not from user input, so it can't leave lib/import.react_native.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   readdirSync(join(__dirname, 'lib', RN_IMPORT_SHIM_DIR, subdir), { withFileTypes: true }).flatMap(entry => {
     const path = subdir ? `${subdir}/${entry.name}` : entry.name;
     if (entry.isDirectory()) return listShims(path);
@@ -126,6 +129,8 @@ const rnImportShimCheckPlugin = {
 
 const rnImportShimsBundle = {
   input: Object.fromEntries(
+    // name comes from listShims() above (file names in lib/import.react_native), not from user input.
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     RN_IMPORT_SHIMS.map(name => [name, join(BUILD_DIR, RN_IMPORT_SHIM_DIR, `${name}.js`)])
   ),
   output: {

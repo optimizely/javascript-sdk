@@ -19,6 +19,8 @@
 /**
  * Simple HTTP server to serve the datafile for testing polling project config manager
  * Runs at http://localhost:PORT
+ *
+ * It listens on the loopback interface only, so it can't be reached from other machines on the network.
  */
 
 const http = require('http');
@@ -26,8 +28,13 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = 8910;
+// Loopback only. Without a host, Node listens on every network interface.
+const HOST = 'localhost';
 const datafilePath = path.join(__dirname, 'datafile.json');
 
+// Plain HTTP is intended here: this is a local test server for the examples. It only listens on localhost
+// (see HOST) and serves the sample datafile.json, so nothing sensitive crosses a network.
+// nosemgrep: problem-based-packs.insecure-transport.js-node.using-http-server.using-http-server
 const server = http.createServer((req, res) => {
   console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
 
@@ -52,9 +59,9 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`\n=== Datafile Server Started ===`);
-  console.log(`Server running at http://localhost:${PORT}`);
+  console.log(`Server running at http://${HOST}:${PORT}`);
   console.log(`Serving datafile from: ${datafilePath}`);
   console.log(`\nPress Ctrl+C to stop the server\n`);
 });
