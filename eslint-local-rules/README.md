@@ -51,7 +51,7 @@ export const __platforms: Platform[] = ['desktop'];
 
 ## Configuration
 
-The rules are loaded via `eslint-plugin-local-rules` and configured in `.eslintrc.js`:
+The rules are registered as an inline `local-rules` plugin and configured in `eslint.config.js`.
 
 ## Adding New Rules
 
@@ -64,7 +64,7 @@ The rules are loaded via `eslint-plugin-local-rules` and configured in `.eslintr
      'my-rule': require('./my-rule'),  // Add here
    };
    ```
-4. Enable it in `.eslintrc.js`
+4. Enable it in `eslint.config.js` as `'local-rules/my-rule'`
 
 ## Testing Rules
 

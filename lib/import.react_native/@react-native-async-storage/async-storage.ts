@@ -67,7 +67,7 @@ export let isAvailable = true;
 let AsyncStorage: AsyncStorageCompat | undefined;
 
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const storage: RawAsyncStorage | undefined = require('@react-native-async-storage/async-storage').default;
   AsyncStorage = storage ? ensureMultiGet(storage) : undefined;
 } catch (e) {

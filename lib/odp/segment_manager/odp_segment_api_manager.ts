@@ -184,7 +184,7 @@ export class DefaultOdpSegmentApiManager implements OdpSegmentApiManager {
    * @returns Response Strongly-typed ODP Response object
    */
   private parseSegmentsResponseJson(jsonResponse: string): GraphQLResponse | null {
-    let jsonObject = {};
+    let jsonObject: unknown;
 
     try {
       jsonObject = JSON.parse(jsonResponse);

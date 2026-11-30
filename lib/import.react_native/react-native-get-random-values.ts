@@ -22,7 +22,7 @@ export let isAvailable = true;
 
 try {
   // Sets a global crypto.getRandomValues if there is none; an existing one is kept.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('react-native-get-random-values');
 } catch (e) {
   isAvailable = false;
