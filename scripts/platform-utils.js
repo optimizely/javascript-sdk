@@ -323,6 +323,9 @@ function findSourceFiles() {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     
     for (const entry of entries) {
+      // entry.name is a file name from readdirSync of a folder in the repo. It never contains a path separator
+      // or '..', so fullPath stays inside the folder being walked.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       const fullPath = path.join(dir, entry.name);
       
       if (entry.isDirectory()) {

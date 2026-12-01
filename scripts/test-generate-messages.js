@@ -81,6 +81,21 @@ function runTest() {
       }
     }
 
+    // Only a .ts source is accepted. A generated .gen.ts file or any other file type is rejected, and nothing is written.
+    const jsonFile = path.join(tmpDir, 'settings.json');
+    fs.writeFileSync(jsonFile, '{}', 'utf-8');
+    for (const [rejected, unexpectedOutput, label] of [
+      [jsonFile, path.join(tmpDir, 'settings.gen.json'), 'a .json file'],
+      [genFile1, path.join(tmpDir, 'file1.gen.gen.ts'), 'a generated .gen.ts file'],
+    ]) {
+      assert.throws(
+        () => execFileSync(process.execPath, [SCRIPT, rejected], { stdio: 'pipe' }),
+        (err) => err.status === 1 && /expected a \.ts source file/.test(String(err.stderr)),
+        `${label} should be rejected with exit code 1`,
+      );
+      assert.ok(!fs.existsSync(unexpectedOutput), `${label} should not produce ${path.basename(unexpectedOutput)}`);
+    }
+
     console.log('All tests passed.');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
