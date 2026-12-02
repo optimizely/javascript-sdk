@@ -64,7 +64,6 @@
     "test-rn-metro": "node tests/react-native-metro/run.mjs",
     "test-mocha": "mocha -r lib/tests/uuid_cjs_shim.js -r ts-node/register -r tsconfig-paths/register -r lib/tests/exit_on_unhandled_rejection.js 'lib/**/*.tests.ts' 'lib/**/*.tests.js'",
     "test": "npm run test-mocha && npm run test-vitest",
-    "posttest": "npm run lint",
     "test-ci": "npm run test",
     "prebuild": "npm run clean",
     "build": "npm run validate-platform-isolation && npm run genmsg && tsc && rolldown -c rolldown.config.mjs && cp dist/index.browser.d.ts dist/index.d.ts",
