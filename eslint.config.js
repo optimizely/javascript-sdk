@@ -1,16 +1,14 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+const { defineConfig, globalIgnores } = require('eslint/config');
 const js = require('@eslint/js');
 const globals = require('globals');
 const tseslint = require('typescript-eslint');
 const localRules = require('./eslint-local-rules');
 
-module.exports = tseslint.config(
-  {
-    // ESLint 9+ no longer skips dot-folders by default (e.g. a local Python venv under lib/tests).
-    ignores: ['**/*.tests.js', '**/test_data.js', '**/.venv/'],
-  },
+module.exports = defineConfig(
+  globalIgnores(['**/*.tests.js', '**/test_data.js']),
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  tseslint.configs.recommended,
   {
     languageOptions: {
       // Note: The TS compiler determines what syntax is accepted. We're using TS version 4.x.
