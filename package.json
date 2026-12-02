@@ -141,6 +141,9 @@
     "vitest": "^3.2.7"
   },
   "overrides": {
+    "mocha": {
+      "serialize-javascript": "^7.1.4"
+    },
     "vitest": {
       "tinypool": "^2.2.0"
     }
