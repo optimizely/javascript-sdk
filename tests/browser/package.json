@@ -31,7 +31,7 @@
     "browserstack-local": "^1.5.16",
     "lightningcss": "file:./stubs/lightningcss",
     "vitest": "5.1.0",
-    "webdriverio": "^9.23.0"
+    "webdriverio": "^10.2.0"
   },
   "overrides": {
     "lightningcss": "$lightningcss"

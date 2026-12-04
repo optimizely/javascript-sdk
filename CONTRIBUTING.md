@@ -24,7 +24,7 @@ We welcome contributions and feedback! All contributors must sign our [Contribut
 
 ## Style
 
-To enforce style rules, we use ESLint. See our [.eslintrc.js](.eslintrc.js) for more information on our specific style rules.
+To enforce style rules, we use ESLint. See our [eslint.config.js](eslint.config.js) for more information on our specific style rules.
 
 ## License
 

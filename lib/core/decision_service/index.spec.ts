@@ -1916,7 +1916,7 @@ describe('DecisionService', () => {
 
       expect(userProfileService?.lookup).toHaveBeenCalledTimes(1);
       expect(userProfileService?.lookup).toHaveBeenCalledWith('tester');
-      expect(userProfileService?.save).not.toHaveBeenCalled;
+      expect(userProfileService?.save).not.toHaveBeenCalled();
       expect(cmabService.getDecision).toHaveBeenCalledTimes(1);
 
       // decide again for the same user, now cmab service should return variation 5001
@@ -1930,7 +1930,7 @@ describe('DecisionService', () => {
 
       expect(userProfileService?.lookup).toHaveBeenCalledTimes(2);
       expect(userProfileService?.lookup).toHaveBeenNthCalledWith(2, 'tester');
-      expect(userProfileService?.save).not.toHaveBeenCalled;
+      expect(userProfileService?.save).not.toHaveBeenCalled();
       expect(cmabService.getDecision).toHaveBeenCalledTimes(2);
     });
 

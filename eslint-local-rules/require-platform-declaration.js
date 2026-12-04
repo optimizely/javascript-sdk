@@ -20,7 +20,7 @@
  * Ensures that all source files export __platforms with valid platform values.
  * 
  * File exclusions (test files, generated files, etc.) should be configured
- * in .eslintrc.js using the 'excludedFiles' option.
+ * in eslint.config.js using the 'ignores' option.
  * 
  * Valid:
  *   export const __platforms = ['browser'];
@@ -33,7 +33,7 @@
  *   // Not exported as const array
  */
 
-/* eslint-disable @typescript-eslint/no-var-requires */
+/* eslint-disable @typescript-eslint/no-require-imports */
 
 const { getValidPlatforms } = require('../scripts/platform-utils');
 

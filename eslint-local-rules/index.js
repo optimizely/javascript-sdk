@@ -18,7 +18,7 @@
  * Local ESLint Rules
  * 
  * Custom ESLint rules for the project.
- * Loaded by eslint-plugin-local-rules.
+ * Registered as the inline `local-rules` plugin in eslint.config.js.
  */
 
 module.exports = {
