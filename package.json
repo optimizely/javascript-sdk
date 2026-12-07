@@ -124,7 +124,7 @@
     "eslint-plugin-prettier": "^3.4.1",
     "globals": "^17.14.0",
     "happy-dom": "21.0.4",
-    "minimatch": "^11.0.9",
+    "minimatch": "^11.0.10",
     "mocha": "^11.8.0",
     "nise": "^6.1.5",
     "nock": "11.9.1",
@@ -141,7 +141,12 @@
     "vitest": "^3.2.7"
   },
   "overrides": {
+    "istanbul-lib-processinfo": {
+      "uuid": "11.1.1"
+    },
     "mocha": {
+      "glob": "14.0.7",
+      "minimatch": "11.0.10",
       "serialize-javascript": "7.1.4"
     },
     "vitest": {

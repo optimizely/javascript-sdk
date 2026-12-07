@@ -10,6 +10,10 @@
     "metro": "0.80.12",
     "metro-config": "0.80.12"
   },
+  "overrides": {
+    "glob": "14.0.7",
+    "image-size": "2.0.4"
+  },
   "allowScripts": {
     "fsevents": false
   },
