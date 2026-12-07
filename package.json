@@ -142,10 +142,10 @@
   },
   "overrides": {
     "mocha": {
-      "serialize-javascript": "^7.1.4"
+      "serialize-javascript": "7.1.4"
     },
     "vitest": {
-      "tinypool": "^2.2.0"
+      "tinypool": "2.2.0"
     }
   },
   "peerDependencies": {
