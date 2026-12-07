@@ -262,8 +262,7 @@ export class OptimizelyConfig {
     variableIdMap: { [id: string]: FeatureVariable },
     featureId: string
   ): { [key: string]: Variation } {
-    let variationsMap: { [key: string]: OptimizelyVariation } = {};
-    variationsMap = variations.reduce((optlyVariationsMap: { [key: string]: OptimizelyVariation }, variation) => {
+    const variationsMap = variations.reduce((optlyVariationsMap: { [key: string]: OptimizelyVariation }, variation) => {
       const variablesMap = OptimizelyConfig.mergeFeatureVariables(
         featureIdVariableMap,
         variableIdMap,
@@ -289,8 +288,7 @@ export class OptimizelyConfig {
    * @returns     {[id: string]: FeatureVariable}        FeatureVariables mapped by id
    */
   static getVariableIdMap(configObj: ProjectConfig): { [id: string]: FeatureVariable } {
-    let variablesIdMap: { [id: string]: FeatureVariable } = {};
-    variablesIdMap = (configObj.featureFlags || []).reduce((resultMap: { [id: string]: FeatureVariable }, feature) => {
+    const variablesIdMap = (configObj.featureFlags || []).reduce((resultMap: { [id: string]: FeatureVariable }, feature) => {
       feature.variables.forEach((variable) => {
         resultMap[variable.id] = variable;
       });
