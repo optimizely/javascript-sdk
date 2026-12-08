@@ -1,0 +1,8 @@
+{
+  "name": "image-size",
+  "version": "0.0.0-stub",
+  "private": true,
+  "description": "Stand-in for image-size, which Metro 0.80 depends on for image assets that this JS-only test fixture never bundles.",
+  "license": "Apache-2.0",
+  "main": "index.js"
+}

@@ -7,12 +7,13 @@
     "@babel/runtime": "7.29.10",
     "@react-native/metro-config": "0.73.5",
     "fast-text-encoding": "1.0.6",
+    "image-size": "file:./stubs/image-size",
     "metro": "0.80.12",
     "metro-config": "0.80.12"
   },
   "overrides": {
     "glob": "14.0.7",
-    "image-size": "2.0.4"
+    "image-size": "$image-size"
   },
   "allowScripts": {
     "fsevents": false
