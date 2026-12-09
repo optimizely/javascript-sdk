@@ -15,8 +15,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// One fixed value per spec file: the browser test harness reads a mocked export once, when the
-// module loads. The toggle-off cases are in lib/session_replay/feature_toggle_off.spec.ts.
+// The toggle is off on master, so turn it on to test the feature. Use a fixed value: the browser
+// test harness reads a mocked export once, when the module loads.
 vi.mock('../feature_toggle', () => ({ sessionReplay: true }));
 
 import Optimizely from '.';
