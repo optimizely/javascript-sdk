@@ -39,6 +39,7 @@ import {
   OpaqueOdpManager,
   VuidManagerOptions,
   OpaqueVuidManager,
+  OpaqueSessionReplay,
   OpaqueLevelPreset,
   LoggerConfig,
   OpaqueLogger,
@@ -80,6 +81,9 @@ export type Entrypoint = {
 
   // vuid manager related exports
   createVuidManager: (options?: VuidManagerOptions) => OpaqueVuidManager;
+
+  // session replay related exports
+  createSessionReplay: () => OpaqueSessionReplay;
 
   // logger related exports
   LogLevel: typeof LogLevel;

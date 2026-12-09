@@ -41,6 +41,8 @@ import type { OpaqueConfigManager } from './project_config/config_manager_factor
 import type { CacheWithRemove } from './utils/cache/cache';
 import type { RequestHandler } from './utils/http_request_handler/http';
 import type { OpaqueVuidManager } from './vuid/vuid_manager_factory';
+import type { OpaqueSessionReplay } from './session_replay/session_replay_factory';
+import type { IfActive, sessionReplay } from './feature_toggle';
 
 export type { OpaqueErrorNotifier } from './error/error_notifier_factory';
 export type { EventDispatcher } from './event_processor/event_dispatcher/event_dispatcher';
@@ -404,6 +406,8 @@ export interface Config {
   clientVersion?: string;
   odpManager?: OpaqueOdpManager;
   vuidManager?: OpaqueVuidManager;
+  // session replay module from createSessionReplay() (browser only; beta)
+  sessionReplay?: IfActive<typeof sessionReplay, OpaqueSessionReplay>;
   disposable?: boolean;
   cmab?: {
     cacheSize?: number;

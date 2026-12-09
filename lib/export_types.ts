@@ -52,6 +52,9 @@ export type {
   OpaqueVuidManager,
 } from './vuid/vuid_manager_factory';
 
+// Session replay related types
+export type { OpaqueSessionReplay } from './session_replay/session_replay_factory';
+
 // Logger related types
 export type {
   LogHandler,

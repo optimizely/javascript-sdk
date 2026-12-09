@@ -20,6 +20,8 @@ import { EventProcessor } from '../event_processor/event_processor';
 
 import { OdpManager } from '../odp/odp_manager';
 import { VuidManager } from '../vuid/vuid_manager';
+import { SessionReplayManager } from '../session_replay/session_replay';
+import { sessionReplay } from '../feature_toggle';
 import { OdpEvent } from '../odp/event_manager/odp_event';
 import { OptimizelySegmentOption } from '../odp/segment_manager/optimizely_segment_option';
 import { BaseService, ServiceState } from '../service';
@@ -87,6 +89,7 @@ import {
   INVALID_DEFAULT_DECIDE_OPTIONS,
   INVALID_EXPERIMENT_KEY_INFO,
   NOT_ACTIVATING_USER,
+  SESSION_REPLAY_ATTRIBUTE_REPLACED,
   SHOULD_NOT_DISPATCH_ACTIVATE,
   TRACK_EVENT,
   UPDATED_OPTIMIZELY_CONFIG,
@@ -137,6 +140,7 @@ export type OptimizelyOptions = {
   defaultDecideOptions?: OptimizelyDecideOption[];
   odpManager?: OdpManager;
   vuidManager?: VuidManager
+  sessionReplay?: SessionReplayManager;
   disposable?: boolean;
 }
 
@@ -152,6 +156,7 @@ export default class Optimizely extends BaseService implements Client {
   private odpManager?: OdpManager;
   public notificationCenter: DefaultNotificationCenter;
   private vuidManager?: VuidManager;
+  private sessionReplay?: SessionReplayManager;
 
   constructor(config: OptimizelyOptions) {
     super();
@@ -170,6 +175,7 @@ export default class Optimizely extends BaseService implements Client {
     this.errorReporter = new ErrorReporter(this.logger, this.errorNotifier);
     this.odpManager = config.odpManager;
     this.vuidManager = config.vuidManager;
+    this.sessionReplay = config.sessionReplay;
     this.eventProcessor = config.eventProcessor;
 
     if(config.disposable) {
@@ -392,6 +398,7 @@ export default class Optimizely extends BaseService implements Client {
       enabled: enabled,
       userId: userId,
       userAttributes: attributes,
+      extraAttributes: this.getSessionReplayAttributes(userId, attributes),
       clientEngine: this.clientEngine,
       clientVersion: this.clientVersion,
       configObj: configObj,
@@ -419,6 +426,50 @@ export default class Optimizely extends BaseService implements Client {
     }
 
     this.notificationCenter.sendNotifications(NOTIFICATION_TYPES.ACTIVATE, activateNotificationPayload);
+  }
+
+  /**
+   * Returns the attributes the session replay module adds to an event, or undefined when there's no
+   * module. Never throws: a failing module is reported and the event is sent without them.
+   * @param  {string}         userId
+   * @param  {UserAttributes} attributes  The caller's attributes, to warn when a value is replaced
+   * @return {UserAttributes|undefined}
+   */
+  private getSessionReplayAttributes(userId: string, attributes?: UserAttributes): UserAttributes | undefined {
+    if (!sessionReplay || !this.sessionReplay) {
+      return undefined;
+    }
+
+    try {
+      const extraAttributes = this.sessionReplay.getEventAttributes();
+      if (extraAttributes && attributes) {
+        Object.keys(extraAttributes).forEach((key) => {
+          if (attributes[key] !== undefined && attributes[key] !== extraAttributes[key]) {
+            this.logger?.warn(SESSION_REPLAY_ATTRIBUTE_REPLACED, key, userId);
+          }
+        });
+      }
+      return extraAttributes;
+    } catch (e) {
+      this.errorReporter.report(e);
+      return undefined;
+    }
+  }
+
+  /**
+   * Tells the session replay module about a new user context. Never throws.
+   * @param {string} userId
+   */
+  private identifySessionReplayUser(userId: string): void {
+    if (!sessionReplay || !this.sessionReplay) {
+      return;
+    }
+
+    try {
+      this.sessionReplay.identifyUser(userId);
+    } catch (e) {
+      this.errorReporter.report(e);
+    }
   }
 
   /**
@@ -459,6 +510,7 @@ export default class Optimizely extends BaseService implements Client {
         eventTags: eventTags,
         userId: userId,
         userAttributes: attributes,
+        extraAttributes: this.getSessionReplayAttributes(userId, attributes),
         clientEngine: this.clientEngine,
         clientVersion: this.clientVersion,
         configObj: configObj,
@@ -1412,6 +1464,9 @@ export default class Optimizely extends BaseService implements Client {
       userId: userIdentifier,
       attributes,
     });
+
+    // unlike the ODP identify below, this doesn't need the datafile, so it runs straight away
+    this.identifySessionReplayUser(userIdentifier);
 
     this.onRunning().then(() => {
       if (this.odpManager && this.isOdpIntegrated()) {

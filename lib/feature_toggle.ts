@@ -31,12 +31,21 @@
  * flag and all associated checks can be removed from the codebase.
  */
 
+// Flags are plain constants, not functions: the bundler (rolldown) inlines an imported constant,
+// so code behind `if (flag)` is removed when the flag is false. It doesn't inline function calls.
+// In tests, mock a flag with a getter so each test can turn it on or off:
+//   vi.mock('./feature_toggle', () => ({ get wipFeat() { return mockWipFeat(); } }));
+
 // example feature flag definition
-// export const wipFeat = () => false as const;
+// export const wipFeat = false as const;
+
+// Session replay (beta): stamps the tab ID on impression and conversion events and forwards
+// the user ID to the session replay recorder. Off in regular releases; the beta build turns it on.
+export const sessionReplay = false as const;
 
 
 import { Platform } from './platform_support';
 
-export type IfActive<T extends () => boolean, Y, N = unknown> = ReturnType<T> extends true ? Y : N;
+export type IfActive<T extends boolean, Y, N = unknown> = T extends true ? Y : N;
 
 export const __platforms: Platform[] = ['__universal__'];

@@ -20,6 +20,7 @@ import { extractConfigManager } from "./project_config/config_manager_factory";
 import { extractEventProcessor } from "./event_processor/event_processor_factory";
 import { extractOdpManager } from "./odp/odp_manager_factory";
 import { extractVuidManager } from "./vuid/vuid_manager_factory";
+import { extractSessionReplay } from "./session_replay/session_replay_factory";
 import { RequestHandler } from "./utils/http_request_handler/http";
 import { CLIENT_VERSION, DEFAULT_CMAB_BACKOFF_MS, DEFAULT_CMAB_CACHE_SIZE, DEFAULT_CMAB_CACHE_TIMEOUT_MS, DEFAULT_CMAB_RETRIES, JAVASCRIPT_CLIENT_ENGINE } from "./utils/enums";
 import Optimizely, { OptimizelyOptions } from "./optimizely";
@@ -50,6 +51,7 @@ export const getOptimizelyInstance = (config: OptimizelyFactoryConfig): Optimize
   const eventProcessor = extractEventProcessor(config.eventProcessor);
   const odpManager = extractOdpManager(config.odpManager);
   const vuidManager = extractVuidManager(config.vuidManager);
+  const sessionReplay = extractSessionReplay(config.sessionReplay);
   const errorNotifier = extractErrorNotifier(config.errorNotifier);
   const logger = extractLogger(config.logger);
 
@@ -91,6 +93,7 @@ export const getOptimizelyInstance = (config: OptimizelyFactoryConfig): Optimize
     eventProcessor,
     odpManager,
     vuidManager,
+    sessionReplay,
     // UNSTABLE_conditionEvaluators is not exposed in the public types, but we want to pass it through
     // for internal use cases.
     UNSTABLE_conditionEvaluators: (config as any).UNSTABLE_conditionEvaluators,

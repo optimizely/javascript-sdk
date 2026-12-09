@@ -34,6 +34,7 @@ import {
   OpaqueLogger,
   ErrorHandler,
   OpaqueErrorNotifier,
+  OpaqueSessionReplay,
 } from './export_types';
 
 import { UniversalPollingConfigManagerConfig } from './project_config/config_manager_factory.universal';
@@ -74,6 +75,9 @@ export type UniversalEntrypoint = {
 
   // TODO: vuid manager related exports
   // createVuidManager: (options: VuidManagerOptions) => OpaqueVuidManager;
+
+  // session replay related exports (no-op outside the browser)
+  createSessionReplay: () => OpaqueSessionReplay;
 
   // logger related exports
   LogLevel: typeof LogLevel;
