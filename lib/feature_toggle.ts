@@ -33,8 +33,10 @@
 
 // Flags are plain constants, not functions: the bundler (rolldown) inlines an imported constant,
 // so code behind `if (flag)` is removed when the flag is false. It doesn't inline function calls.
-// In tests, mock a flag with a getter so each test can turn it on or off:
-//   vi.mock('./feature_toggle', () => ({ get wipFeat() { return mockWipFeat(); } }));
+// In tests, mock a flag with a fixed value per spec file, and put the on and off cases in separate
+// files. The browser test harness reads a mocked export once, when the module loads, so switching
+// a flag inside one file (for example through a getter) doesn't work there:
+//   vi.mock('./feature_toggle', () => ({ wipFeat: true }));
 
 // example feature flag definition
 // export const wipFeat = false as const;

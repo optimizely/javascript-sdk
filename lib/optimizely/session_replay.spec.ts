@@ -15,12 +15,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const mockSessionReplayToggle = vi.hoisted(() => vi.fn());
-vi.mock('../feature_toggle', () => ({
-  get sessionReplay() {
-    return mockSessionReplayToggle();
-  },
-}));
+// One fixed value per spec file: the browser test harness reads a mocked export once, when the
+// module loads. The toggle-off cases are in lib/session_replay/feature_toggle_off.spec.ts.
+vi.mock('../feature_toggle', () => ({ sessionReplay: true }));
 
 import Optimizely from '.';
 import { getMockProjectConfigManager } from '../tests/mock/mock_project_config_manager';
@@ -107,8 +104,6 @@ describe('Optimizely session replay hook', () => {
   let sessionReplay: MockSessionReplay;
 
   beforeEach(() => {
-    mockSessionReplayToggle.mockReset();
-    mockSessionReplayToggle.mockReturnValue(true);
     sessionReplay = getMockSessionReplay();
   });
 
@@ -258,25 +253,6 @@ describe('Optimizely session replay hook', () => {
 
       expect(user.getUserId()).toBe('user-1');
       expect(errorNotifier.notify).toHaveBeenCalledWith(new Error('module failure'));
-    });
-  });
-
-  describe('feature toggle off', () => {
-    beforeEach(() => {
-      mockSessionReplayToggle.mockReturnValue(false);
-    });
-
-    it('never calls the module and sends events unchanged', async () => {
-      const { optimizely, events } = createClient({ sessionReplay, datafile: getDecisionTestDatafile() });
-
-      await decideFlag1(optimizely, { country: 'BD' });
-      optimizely.track('event_1', 'tester');
-
-      expect(sessionReplay.getEventAttributes).not.toHaveBeenCalled();
-      expect(sessionReplay.identifyUser).not.toHaveBeenCalled();
-      for (const event of events()) {
-        expect(event.user.attributes).not.toContainEqual(expect.objectContaining({ key: '$opt_tab_id' }));
-      }
     });
   });
 
