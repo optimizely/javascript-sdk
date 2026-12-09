@@ -61,7 +61,7 @@ const createClient = ({
   });
   const processSpy = vi.spyOn(eventProcessor, 'process');
   const logger = getMockLogger();
-  const errorNotifier = { notify: vi.fn() };
+  const errorNotifier = { notify: vi.fn(), child: vi.fn() };
 
   const optimizely = new Optimizely({
     clientEngine: 'javascript-sdk',
