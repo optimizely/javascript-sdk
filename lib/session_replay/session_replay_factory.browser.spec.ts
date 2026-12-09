@@ -108,6 +108,33 @@ describe('BrowserSessionReplay', () => {
       expect(api.setVisitorId.mock.calls).toEqual([['anon-1'], ['member-1'], ['anon-1']]);
     });
 
+    it('shares the last forwarded id between modules, so interleaved clients leave the latest id', () => {
+      const api = { setVisitorId: vi.fn() };
+      testWindow.optiIQ = api;
+      const first = new BrowserSessionReplay();
+      const second = new BrowserSessionReplay();
+
+      first.identifyUser('user-a');
+      second.identifyUser('user-b');
+      first.identifyUser('user-a');
+      second.identifyUser('user-a');
+
+      expect(api.setVisitorId.mock.calls).toEqual([['user-a'], ['user-b'], ['user-a']]);
+    });
+
+    it('sends the id once more after the recorder replaces the queue with its API', () => {
+      const module = new BrowserSessionReplay();
+      module.identifyUser('user-1');
+      expect(testWindow.optiIQ).toEqual([['setVisitorId', 'user-1']]);
+
+      const api = { setVisitorId: vi.fn() };
+      testWindow.optiIQ = api;
+      module.identifyUser('user-1');
+      module.identifyUser('user-1');
+
+      expect(api.setVisitorId).toHaveBeenCalledExactlyOnceWith('user-1');
+    });
+
     it('retries an id whose forwarding threw', () => {
       const api = {
         setVisitorId: vi.fn().mockImplementationOnce(() => {

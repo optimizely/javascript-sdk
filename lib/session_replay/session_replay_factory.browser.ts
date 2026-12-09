@@ -27,16 +27,20 @@ export const TAB_ID_ATTRIBUTE = '$opt_tab_id';
 type OptiIQ = unknown[] | { setVisitorId?: (visitorId: string) => void };
 type OptiIQWindow = Window & { optiIQ?: OptiIQ };
 
-export class BrowserSessionReplay implements SessionReplayManager {
-  private lastForwardedUserId?: string;
+// The user ID last sent to each recorder queue or API object. It's shared by every module from this
+// SDK copy, so with several clients on one page a module doesn't skip an ID that another client has
+// replaced in the meantime. When the recorder loads and replaces the queue with its API object, the
+// next user ID is sent once more; the recorder ignores an ID it already has.
+const lastForwardedUserIds = new WeakMap<object, string>();
 
+export class BrowserSessionReplay implements SessionReplayManager {
   getEventAttributes(): UserAttributes | undefined {
     const tabId = getOrCreateTabId();
     return tabId ? { [TAB_ID_ATTRIBUTE]: tabId } : undefined;
   }
 
   identifyUser(userId: string): void {
-    if (typeof window === 'undefined' || userId === this.lastForwardedUserId) {
+    if (typeof window === 'undefined') {
       return;
     }
 
@@ -44,13 +48,17 @@ export class BrowserSessionReplay implements SessionReplayManager {
     // A plain array is a valid queue before the snippet runs: the snippet keeps its entries and the
     // recorder replays them when it loads.
     const optiIQ = (optiIQWindow.optiIQ = optiIQWindow.optiIQ || []);
+    if (lastForwardedUserIds.get(optiIQ) === userId) {
+      return;
+    }
+
     if (Array.isArray(optiIQ)) {
       optiIQ.push(['setVisitorId', userId]);
     } else if (typeof optiIQ.setVisitorId === 'function') {
       optiIQ.setVisitorId(userId);
     }
 
-    this.lastForwardedUserId = userId;
+    lastForwardedUserIds.set(optiIQ, userId);
   }
 }
 
