@@ -14,18 +14,25 @@
  * limitations under the License.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getOrCreateTabId, TAB_ID_STORAGE_KEY, TAB_ID_WINDOW_KEY } from './tab_id.browser';
+import { getOrCreateTabId, TAB_ID_ALIVE_KEY, TAB_ID_STORAGE_KEY, TAB_ID_WINDOW_KEY } from './tab_id.browser';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 type TabWindow = Window & { [TAB_ID_WINDOW_KEY]?: unknown };
 
 const readRecord = () => JSON.parse(window.sessionStorage.getItem(TAB_ID_STORAGE_KEY)!);
+const storeRecord = (id: string, createdAt = 123) =>
+  window.sessionStorage.setItem(TAB_ID_STORAGE_KEY, JSON.stringify({ v: 1, id, created_at: createdAt }));
+
+// A new page load in the same tab: the window cache is gone, sessionStorage stays.
+const newPageInSameTab = () => {
+  delete (window as TabWindow)[TAB_ID_WINDOW_KEY];
+};
 
 describe('getOrCreateTabId', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
-    delete (window as TabWindow)[TAB_ID_WINDOW_KEY];
+    newPageInSameTab();
   });
 
   afterEach(() => {
@@ -45,6 +52,11 @@ describe('getOrCreateTabId', () => {
     expect((window as TabWindow)[TAB_ID_WINDOW_KEY]).toBe(id);
   });
 
+  it('marks the tab as open', () => {
+    getOrCreateTabId();
+    expect(window.sessionStorage.getItem(TAB_ID_ALIVE_KEY)).toBe('1');
+  });
+
   it('returns the same id on every call', () => {
     const id = getOrCreateTabId();
     expect(getOrCreateTabId()).toBe(id);
@@ -59,16 +71,54 @@ describe('getOrCreateTabId', () => {
     expect(getItem).not.toHaveBeenCalled();
   });
 
-  it('adopts an id stored earlier in the tab (by a previous page or the recorder)', () => {
-    window.sessionStorage.setItem(
-      TAB_ID_STORAGE_KEY,
-      JSON.stringify({ v: 1, id: 'stored-id', created_at: 123 })
-    );
+  // The cases the recorder's copy of the contract has to answer the same way.
+  describe('what the stored state means', () => {
+    it.each([
+      ['a stored id with no alive key (reload or navigation in the tab)', true, false, 'keep'],
+      ['a stored id with the alive key (copied from a tab that is still open)', true, true, 'new'],
+      ['no stored id (a new tab)', false, false, 'new'],
+      ['no stored id but an alive key', false, true, 'new'],
+    ])('%s', (_, hasRecord, alive, expected) => {
+      if (hasRecord) storeRecord('stored-id');
+      if (alive) window.sessionStorage.setItem(TAB_ID_ALIVE_KEY, '1');
 
-    expect(getOrCreateTabId()).toBe('stored-id');
-    expect((window as TabWindow)[TAB_ID_WINDOW_KEY]).toBe('stored-id');
-    // the stored record is not rewritten
-    expect(readRecord()).toEqual({ v: 1, id: 'stored-id', created_at: 123 });
+      const id = getOrCreateTabId();
+
+      if (expected === 'keep') {
+        expect(id).toBe('stored-id');
+        // the stored record is not rewritten, so created_at keeps the tab's start time
+        expect(readRecord()).toEqual({ v: 1, id: 'stored-id', created_at: 123 });
+      } else {
+        expect(id).toMatch(UUID_REGEX);
+        expect(readRecord()).toMatchObject({ v: 1, id });
+      }
+      expect((window as TabWindow)[TAB_ID_WINDOW_KEY]).toBe(id);
+      expect(window.sessionStorage.getItem(TAB_ID_ALIVE_KEY)).toBe('1');
+    });
+  });
+
+  it('keeps the id across a reload: pagehide clears the alive key', () => {
+    const id = getOrCreateTabId();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(window.sessionStorage.getItem(TAB_ID_ALIVE_KEY)).toBeNull();
+    newPageInSameTab();
+
+    expect(getOrCreateTabId()).toBe(id);
+  });
+
+  it('gives a copy of a page restored from the back/forward cache its own id: pageshow sets the alive key again', () => {
+    const id = getOrCreateTabId();
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pageshow'));
+    expect(window.sessionStorage.getItem(TAB_ID_ALIVE_KEY)).toBe('1');
+
+    // the visitor duplicates the restored tab: the copy starts with this storage
+    newPageInSameTab();
+    const copyId = getOrCreateTabId();
+
+    expect(copyId).toMatch(UUID_REGEX);
+    expect(copyId).not.toBe(id);
   });
 
   it.each([
@@ -98,10 +148,14 @@ describe('getOrCreateTabId', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError');
     });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
 
     const id = getOrCreateTabId();
 
     expect(id).toMatch(UUID_REGEX);
     expect(getOrCreateTabId()).toBe(id);
+    expect(() => window.dispatchEvent(new Event('pagehide'))).not.toThrow();
   });
 });

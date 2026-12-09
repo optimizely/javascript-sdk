@@ -34,6 +34,12 @@ type OptiIQWindow = Window & { optiIQ?: OptiIQ };
 const lastForwardedUserIds = new WeakMap<object, string>();
 
 export class BrowserSessionReplay implements SessionReplayManager {
+  constructor() {
+    // Resolve the tab ID when the module is created, not at the first event, so the tab is marked
+    // open early and a tab duplicated before the app's first decision still gets its own ID.
+    getOrCreateTabId();
+  }
+
   getEventAttributes(): UserAttributes | undefined {
     const tabId = getOrCreateTabId();
     return tabId ? { [TAB_ID_ATTRIBUTE]: tabId } : undefined;

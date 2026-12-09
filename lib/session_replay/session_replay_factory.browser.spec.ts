@@ -21,7 +21,7 @@ vi.mock('../feature_toggle', () => ({ sessionReplay: true }));
 
 import { createSessionReplay, BrowserSessionReplay, TAB_ID_ATTRIBUTE } from './session_replay_factory.browser';
 import { extractSessionReplay } from './session_replay_factory';
-import { TAB_ID_STORAGE_KEY, TAB_ID_WINDOW_KEY } from './tab_id.browser';
+import { TAB_ID_ALIVE_KEY, TAB_ID_STORAGE_KEY, TAB_ID_WINDOW_KEY } from './tab_id.browser';
 
 type TestWindow = Window & { optiIQ?: unknown; [TAB_ID_WINDOW_KEY]?: unknown };
 
@@ -38,6 +38,14 @@ describe('BrowserSessionReplay', () => {
     window.sessionStorage.clear();
     delete testWindow[TAB_ID_WINDOW_KEY];
     delete testWindow.optiIQ;
+  });
+
+  it('resolves the tab id and marks the tab open when it is created, before any event', () => {
+    new BrowserSessionReplay();
+
+    expect(testWindow[TAB_ID_WINDOW_KEY]).toEqual(expect.any(String));
+    expect(JSON.parse(window.sessionStorage.getItem(TAB_ID_STORAGE_KEY)!).id).toBe(testWindow[TAB_ID_WINDOW_KEY]);
+    expect(window.sessionStorage.getItem(TAB_ID_ALIVE_KEY)).toBe('1');
   });
 
   describe('getEventAttributes', () => {
