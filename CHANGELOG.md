@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [6.8.0-beta] - December 10, 2026
+
+Beta release for Session Replay. Published under the npm `beta` tag; `latest` stays on 6.7.1.
+
+### New Features
+- **Session Replay (beta)**: new `createSessionReplay()` module, passed to `createInstance` as `sessionReplay`. In the browser it adds the tab ID it shares with the Optimizely session replay recorder to every impression and conversion as the `$opt_tab_id` attribute, so a decision can be linked to the recording of the same tab, and it forwards each user context's ID to the recorder (`window.optiIQ.setVisitorId`). The module's `$opt_tab_id` replaces one set by the app, with a warning. In Node.js and React Native, `createSessionReplay()` returns a module that does nothing ([#1197](https://github.com/optimizely/javascript-sdk/pull/1197))
+
 ## [6.7.1] - November 19, 2026
 
 ### Bug Fixes
