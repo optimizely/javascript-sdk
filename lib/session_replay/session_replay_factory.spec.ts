@@ -17,7 +17,6 @@ import { describe, it, expect } from 'vitest';
 import { extractSessionReplay, wrapSessionReplay } from './session_replay_factory';
 import { createSessionReplay as createNode } from './session_replay_factory.node';
 import { createSessionReplay as createReactNative } from './session_replay_factory.react_native';
-import { createSessionReplay as createUniversal } from './session_replay_factory.universal';
 import { SessionReplayManager } from './session_replay';
 
 describe('wrapSessionReplay / extractSessionReplay', () => {
@@ -38,7 +37,6 @@ describe('createSessionReplay outside the browser', () => {
   it.each([
     ['node', createNode],
     ['react_native', createReactNative],
-    ['universal', createUniversal],
   ])('%s returns an empty module', (_, create) => {
     const opaque = create();
     expect(opaque).toBeTypeOf('object');

@@ -118,16 +118,14 @@ export const areEventContextsEqual = (eventA: UserEvent, eventB: UserEvent): boo
 const buildBaseEvent = <T extends  EventType>({
   configObj,
   userId,
-  userAttributes,
-  extraAttributes,
+  attributes,
   clientEngine,
   clientVersion,
   type,
 }: {
   configObj: ProjectConfig;
   userId: string;
-  userAttributes?: UserAttributes;
-  extraAttributes?: UserAttributes;
+  attributes?: UserAttributes;
   clientEngine: string;
   clientVersion: string;
   type: T;
@@ -148,8 +146,7 @@ const buildBaseEvent = <T extends  EventType>({
     },
     user: {
       id: userId,
-      // attributes added by SDK modules (e.g. session replay) replace the caller's values
-      attributes: buildVisitorAttributes(configObj, extraAttributes ? { ...userAttributes, ...extraAttributes } : userAttributes),
+      attributes: buildVisitorAttributes(configObj, attributes),
     },
   };
 
@@ -160,9 +157,7 @@ export type ImpressionConfig = {
   userId: string;
   flagKey: string;
   enabled: boolean;
-  userAttributes?: UserAttributes;
-  /** Attributes added to the event only (not used for decisions); they replace userAttributes with the same key. */
-  extraAttributes?: UserAttributes;
+  attributes?: UserAttributes;
   clientEngine: string;
   clientVersion: string;
   configObj: ProjectConfig;
@@ -179,8 +174,7 @@ export const buildImpressionEvent = function({
   userId,
   flagKey,
   enabled,
-  userAttributes,
-  extraAttributes,
+  attributes,
   clientEngine,
   clientVersion,
 }: ImpressionConfig): ImpressionEvent {
@@ -198,8 +192,7 @@ export const buildImpressionEvent = function({
     ...buildBaseEvent({
       configObj,
       userId,
-      userAttributes,
-      extraAttributes,
+      attributes,
       clientEngine,
       clientVersion,
       type: 'impression',
@@ -231,9 +224,7 @@ export type ConversionConfig = {
   eventKey: string;
   eventTags?: EventTags;
   userId: string;
-  userAttributes?: UserAttributes;
-  /** Attributes added to the event only; they replace userAttributes with the same key. */
-  extraAttributes?: UserAttributes;
+  attributes?: UserAttributes;
   clientEngine: string;
   clientVersion: string;
   configObj: ProjectConfig;
@@ -247,8 +238,7 @@ export type ConversionConfig = {
 export const buildConversionEvent = function({
   configObj,
   userId,
-  userAttributes,
-  extraAttributes,
+  attributes,
   clientEngine,
   clientVersion,
   eventKey,
@@ -264,8 +254,7 @@ export const buildConversionEvent = function({
     ...buildBaseEvent({
       configObj,
       userId,
-      userAttributes,
-      extraAttributes,
+      attributes,
       clientEngine,
       clientVersion,
       type: 'conversion',

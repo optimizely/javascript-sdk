@@ -44,8 +44,6 @@ export { createOdpManager } from './odp/odp_manager_factory.universal';
 // TODO: decide on vuid manager API for universal
 // export { createVuidManager } from './vuid/vuid_manager_factory.node';
 
-export { createSessionReplay } from './session_replay/session_replay_factory.universal';
-
 export * from './common_exports';
 
 export const clientEngine: string = JAVASCRIPT_CLIENT_ENGINE;

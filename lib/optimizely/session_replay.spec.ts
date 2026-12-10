@@ -185,6 +185,21 @@ describe('Optimizely session replay hook', () => {
       expect(visitor.attributes).toContainEqual(expect.objectContaining({ key: '$opt_tab_id', value: 'tab-1' }));
     });
 
+    it("keeps the caller's attributes in the activate notification payload", () => {
+      const { optimizely } = createClient({ sessionReplay });
+      const listener = vi.fn();
+      optimizely.notificationCenter.addNotificationListener(NOTIFICATION_TYPES.ACTIVATE, listener);
+      const attributes = { browser_type: 'firefox' };
+
+      optimizely.activate('testExperiment', 'testUser', attributes);
+
+      const payload = listener.mock.calls[0][0];
+      expect(payload.attributes).toEqual({ browser_type: 'firefox' });
+      expect(attributes).toEqual({ browser_type: 'firefox' });
+      const visitor = payload.logEvent.params.visitors[0];
+      expect(visitor.attributes).toContainEqual(expect.objectContaining({ key: '$opt_tab_id', value: 'tab-1' }));
+    });
+
     it('sends the event without module attributes when the module throws, and reports the error', async () => {
       sessionReplay.getEventAttributes.mockImplementation(() => {
         throw new Error('module failure');

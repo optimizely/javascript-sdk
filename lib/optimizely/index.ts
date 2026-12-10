@@ -21,7 +21,7 @@ import { EventProcessor } from '../event_processor/event_processor';
 import { OdpManager } from '../odp/odp_manager';
 import { VuidManager } from '../vuid/vuid_manager';
 import { SessionReplayManager } from '../session_replay/session_replay';
-import { sessionReplay } from '../feature_toggle';
+import * as featureToggle from '../feature_toggle';
 import { OdpEvent } from '../odp/event_manager/odp_event';
 import { OptimizelySegmentOption } from '../odp/segment_manager/optimizely_segment_option';
 import { BaseService, ServiceState } from '../service';
@@ -397,8 +397,7 @@ export default class Optimizely extends BaseService implements Client {
       flagKey: flagKey,
       enabled: enabled,
       userId: userId,
-      userAttributes: attributes,
-      extraAttributes: this.getSessionReplayAttributes(userId, attributes),
+      attributes: this.addSessionReplayAttributes(userId, attributes),
       clientEngine: this.clientEngine,
       clientVersion: this.clientVersion,
       configObj: configObj,
@@ -429,31 +428,39 @@ export default class Optimizely extends BaseService implements Client {
   }
 
   /**
-   * Returns the attributes the session replay module adds to an event, or undefined when there's no
-   * module. Never throws: a failing module is reported and the event is sent without them.
+   * Returns the event's attributes with the session replay module's attributes added. A module
+   * attribute replaces the caller's value for the same key, with a warning. Returns the caller's
+   * attributes unchanged when there's no module. Never throws: a failing module is reported and the
+   * event is sent without its attributes.
    * @param  {string}         userId
-   * @param  {UserAttributes} attributes  The caller's attributes, to warn when a value is replaced
+   * @param  {UserAttributes} attributes  The caller's attributes
    * @return {UserAttributes|undefined}
    */
-  private getSessionReplayAttributes(userId: string, attributes?: UserAttributes): UserAttributes | undefined {
-    if (!sessionReplay || !this.sessionReplay) {
-      return undefined;
+  private addSessionReplayAttributes(userId: string, attributes?: UserAttributes): UserAttributes | undefined {
+    if (!featureToggle.sessionReplay || !this.sessionReplay) {
+      return attributes;
     }
 
+    let replayAttributes: UserAttributes | undefined;
     try {
-      const extraAttributes = this.sessionReplay.getEventAttributes();
-      if (extraAttributes && attributes) {
-        Object.keys(extraAttributes).forEach((key) => {
-          if (attributes[key] !== undefined && attributes[key] !== extraAttributes[key]) {
-            this.logger?.warn(SESSION_REPLAY_ATTRIBUTE_REPLACED, key, userId);
-          }
-        });
-      }
-      return extraAttributes;
+      replayAttributes = this.sessionReplay.getEventAttributes();
     } catch (e) {
       this.errorReporter.report(e);
-      return undefined;
+      return attributes;
     }
+
+    if (!replayAttributes) {
+      return attributes;
+    }
+
+    if (attributes) {
+      for (const key of Object.keys(replayAttributes)) {
+        if (attributes[key] !== undefined && attributes[key] !== replayAttributes[key]) {
+          this.logger?.warn(SESSION_REPLAY_ATTRIBUTE_REPLACED, key, userId);
+        }
+      }
+    }
+    return { ...attributes, ...replayAttributes };
   }
 
   /**
@@ -461,7 +468,7 @@ export default class Optimizely extends BaseService implements Client {
    * @param {string} userId
    */
   private identifySessionReplayUser(userId: string): void {
-    if (!sessionReplay || !this.sessionReplay) {
+    if (!featureToggle.sessionReplay || !this.sessionReplay) {
       return;
     }
 
@@ -509,8 +516,7 @@ export default class Optimizely extends BaseService implements Client {
         eventKey: eventKey,
         eventTags: eventTags,
         userId: userId,
-        userAttributes: attributes,
-        extraAttributes: this.getSessionReplayAttributes(userId, attributes),
+        attributes: this.addSessionReplayAttributes(userId, attributes),
         clientEngine: this.clientEngine,
         clientVersion: this.clientVersion,
         configObj: configObj,

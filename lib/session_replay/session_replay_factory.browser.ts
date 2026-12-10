@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { UserAttributes } from '../shared_types';
-import { sessionReplay } from '../feature_toggle';
+import * as featureToggle from '../feature_toggle';
 import { SessionReplayManager } from './session_replay';
 import { OpaqueSessionReplay, wrapSessionReplay } from './session_replay_factory';
 import { getOrCreateTabId } from './tab_id.browser';
@@ -32,6 +32,11 @@ type OptiIQWindow = Window & { optiIQ?: OptiIQ };
 // replaced in the meantime. When the recorder loads and replaces the queue with its API object, the
 // next user ID is sent once more; the recorder ignores an ID it already has.
 const lastForwardedUserIds = new WeakMap<object, string>();
+
+// The setVisitorId entry this SDK copy last added to each queue. The recorder replays every queued
+// setVisitorId in order and keeps the last one, so a newer user ID replaces the SDK's earlier entry
+// instead of adding to it. Entries added by other code are left alone.
+const queuedEntries = new WeakMap<unknown[], unknown[]>();
 
 export class BrowserSessionReplay implements SessionReplayManager {
   constructor() {
@@ -59,7 +64,7 @@ export class BrowserSessionReplay implements SessionReplayManager {
     }
 
     if (Array.isArray(optiIQ)) {
-      optiIQ.push(['setVisitorId', userId]);
+      queueUserId(optiIQ, userId);
     } else if (typeof optiIQ.setVisitorId === 'function') {
       optiIQ.setVisitorId(userId);
     }
@@ -68,13 +73,25 @@ export class BrowserSessionReplay implements SessionReplayManager {
   }
 }
 
+function queueUserId(queue: unknown[], userId: string): void {
+  const previous = queuedEntries.get(queue);
+  const index = previous ? queue.indexOf(previous) : -1;
+  if (index !== -1) {
+    queue.splice(index, 1);
+  }
+  // Added at the end, so a setVisitorId queued by other code in the meantime doesn't override it.
+  const entry = ['setVisitorId', userId];
+  queue.push(entry);
+  queuedEntries.set(queue, entry);
+}
+
 /**
  * Creates the session replay module. Pass it to createInstance as `sessionReplay`. While it is
  * configured, every impression and conversion carries the tab ID shared with the session replay
  * recorder (`$opt_tab_id`), and each user context's ID is forwarded to the recorder.
  */
 export const createSessionReplay = (): OpaqueSessionReplay => {
-  if (!sessionReplay) {
+  if (!featureToggle.sessionReplay) {
     return wrapSessionReplay(undefined);
   }
   return wrapSessionReplay(new BrowserSessionReplay());

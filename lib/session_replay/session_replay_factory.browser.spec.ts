@@ -85,6 +85,43 @@ describe('BrowserSessionReplay', () => {
       expect([...stub]).toEqual([['initialize'], ['setVisitorId', 'user-1']]);
     });
 
+    it('keeps only the latest id in the queue, from this or another module', () => {
+      testWindow.optiIQ = [['initialize']];
+      const first = new BrowserSessionReplay();
+      const second = new BrowserSessionReplay();
+
+      first.identifyUser('user-1');
+      (testWindow.optiIQ as unknown[]).push(['event', 'click']);
+      first.identifyUser('user-2');
+      second.identifyUser('user-3');
+
+      expect(testWindow.optiIQ).toEqual([['initialize'], ['event', 'click'], ['setVisitorId', 'user-3']]);
+    });
+
+    it("leaves other code's queued setVisitorId and queues the new id after it", () => {
+      const queue: unknown[] = [];
+      testWindow.optiIQ = queue;
+      const module = new BrowserSessionReplay();
+
+      module.identifyUser('user-1');
+      queue.push(['setVisitorId', 'page-id']);
+      module.identifyUser('user-2');
+
+      expect(queue).toEqual([['setVisitorId', 'page-id'], ['setVisitorId', 'user-2']]);
+    });
+
+    it('queues the id again if its earlier entry was removed from the queue', () => {
+      const queue: unknown[] = [];
+      testWindow.optiIQ = queue;
+      const module = new BrowserSessionReplay();
+
+      module.identifyUser('user-1');
+      queue.length = 0;
+      module.identifyUser('user-2');
+
+      expect(queue).toEqual([['setVisitorId', 'user-2']]);
+    });
+
     it('calls setVisitorId once the recorder has loaded', () => {
       const api = { setVisitorId: vi.fn() };
       testWindow.optiIQ = api;
