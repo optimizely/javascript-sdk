@@ -43,7 +43,7 @@
 
 // Session replay (beta): stamps the tab ID on impression and conversion events and forwards
 // the user ID to the session replay recorder. Off in regular releases; the beta build turns it on.
-export const sessionReplay = false as const;
+export const sessionReplay = true as const;
 
 
 import { Platform } from './platform_support';

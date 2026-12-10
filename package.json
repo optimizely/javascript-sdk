@@ -1,6 +1,6 @@
 {
   "name": "@optimizely/optimizely-sdk",
-  "version": "6.7.1",
+  "version": "6.8.0-beta.1",
   "description": "JavaScript SDK for Optimizely Feature Experimentation, Optimizely Full Stack (legacy), and Optimizely Rollouts",
   "main": "./dist/index.node.min.js",
   "browser": "./dist/index.browser.es.min.js",
