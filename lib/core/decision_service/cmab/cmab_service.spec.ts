@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -61,6 +61,13 @@ const mockProjectConfig = (): ProjectConfig => ({
     },
   }
 } as any);
+
+const mockProjectConfigWithRegion = (region: string, useRegion: boolean): ProjectConfig => {
+  const projectConfig: any = mockProjectConfig();
+  projectConfig.region = region;
+  projectConfig.experimentIdMap['1234'].cmab.useRegion = useRegion;
+  return projectConfig;
+};
 
 const mockUserContext = (userId: string, attributes: UserAttributes): OptimizelyUserContext => new OptimizelyUserContext({
   userId,
@@ -506,5 +513,82 @@ describe('DefaultCmabService', () => {
       const result = await resultPromises[i];
       expect(result.variationId).toBe(`${123 + i}`);
     }
+  });
+
+  describe('region', () => {
+    it('should pass the project config region to cmabClient if experiment cmab useRegion is true', async () => {
+      const mockCmabClient = {
+        fetchDecision: vi.fn().mockResolvedValue('123'),
+      };
+
+      const cmabService = new DefaultCmabService({
+        cmabCache: getMockSyncCache(),
+        cmabClient: mockCmabClient,
+      });
+
+      const projectConfig = mockProjectConfigWithRegion('EU', true);
+      const userContext = mockUserContext('user123', { country: 'US' });
+
+      const variation = await cmabService.getDecision(projectConfig, userContext, '1234', {});
+
+      expect(variation.variationId).toEqual('123');
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledOnce();
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledWith(
+        '1234', 'user123', { '66': 'US' }, variation.cmabUuid, 'EU',
+      );
+    });
+
+    it('should pass the project config region to cmabClient with IGNORE_CMAB_CACHE if experiment cmab useRegion is true', async () => {
+      const mockCmabClient = {
+        fetchDecision: vi.fn().mockResolvedValue('123'),
+      };
+
+      const cmabService = new DefaultCmabService({
+        cmabCache: getMockSyncCache(),
+        cmabClient: mockCmabClient,
+      });
+
+      const projectConfig = mockProjectConfigWithRegion('EU', true);
+      const userContext = mockUserContext('user123', { country: 'US' });
+
+      const variation = await cmabService.getDecision(projectConfig, userContext, '1234', {
+        [OptimizelyDecideOption.IGNORE_CMAB_CACHE]: true,
+      });
+
+      expect(variation.variationId).toEqual('123');
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledOnce();
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledWith(
+        '1234', 'user123', { '66': 'US' }, variation.cmabUuid, 'EU',
+      );
+    });
+
+    it('should not pass region to cmabClient if experiment cmab useRegion is false', async () => {
+      const mockCmabClient = {
+        fetchDecision: vi.fn().mockResolvedValue('123'),
+      };
+
+      const cmabService = new DefaultCmabService({
+        cmabCache: getMockSyncCache(),
+        cmabClient: mockCmabClient,
+      });
+
+      const projectConfig = mockProjectConfigWithRegion('EU', false);
+      const userContext = mockUserContext('user123', { country: 'US' });
+
+      const variation1 = await cmabService.getDecision(projectConfig, userContext, '1234', {});
+      const variation2 = await cmabService.getDecision(projectConfig, userContext, '1234', {
+        [OptimizelyDecideOption.IGNORE_CMAB_CACHE]: true,
+      });
+
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledTimes(2);
+      expect(mockCmabClient.fetchDecision.mock.calls[0]).toHaveLength(4);
+      expect(mockCmabClient.fetchDecision.mock.calls[0]).toEqual(
+        ['1234', 'user123', { '66': 'US' }, variation1.cmabUuid],
+      );
+      expect(mockCmabClient.fetchDecision.mock.calls[1]).toHaveLength(4);
+      expect(mockCmabClient.fetchDecision.mock.calls[1]).toEqual(
+        ['1234', 'user123', { '66': 'US' }, variation2.cmabUuid],
+      );
+    });
   });
 });
