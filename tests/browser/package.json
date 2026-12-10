@@ -34,7 +34,8 @@
     "webdriverio": "^10.2.0"
   },
   "overrides": {
-    "lightningcss": "$lightningcss"
+    "lightningcss": "$lightningcss",
+    "minimatch": "^11.0.10"
   },
   "allowScripts": {
     "edgedriver": false,
