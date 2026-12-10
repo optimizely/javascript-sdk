@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -276,6 +276,7 @@ describe('createProjectConfig - cmab experiments', () => {
     expect(experiment0.cmab).toEqual({
       trafficAllocation: 3141,
       attributeIds: ['808797688', '808797689'],
+      useRegion: false,
     });
 
     const experiment1 = configObj.experiments[1];
@@ -285,7 +286,109 @@ describe('createProjectConfig - cmab experiments', () => {
     expect(experiment2.cmab).toEqual({
       trafficAllocation: 1414,
       attributeIds: ['808797689'],
+      useRegion: false,
     });
+  });
+
+  it('should populate cmab from regionCmab with useRegion set to true', () => {
+    const datafile = testDatafile.getTestProjectConfig();
+    datafile.experiments[0].regionCmab = {
+      attributeIds: ['808797688', '808797689'],
+      trafficAllocation: 2718,
+    };
+
+    const configObj = projectConfig.createProjectConfig(JSON.stringify(datafile));
+
+    const experiment0 = configObj.experiments[0];
+    expect(experiment0.cmab).toEqual({
+      trafficAllocation: 2718,
+      attributeIds: ['808797688', '808797689'],
+      useRegion: true,
+    });
+    expect(experiment0).not.toHaveProperty('regionCmab');
+    expect(configObj.experimentIdMap[experiment0.id]).toBe(experiment0);
+    expect(configObj.experimentKeyMap[experiment0.key]).toBe(experiment0);
+  });
+
+  it('should set useRegion to false when only cmab is present', () => {
+    const datafile = testDatafile.getTestProjectConfig();
+    datafile.experiments[0].cmab = {
+      attributeIds: ['808797688'],
+      trafficAllocation: 5000,
+    };
+
+    const configObj = projectConfig.createProjectConfig(JSON.stringify(datafile));
+
+    const experiment0 = configObj.experimentIdMap[datafile.experiments[0].id];
+    expect(experiment0.cmab).toEqual({
+      trafficAllocation: 5000,
+      attributeIds: ['808797688'],
+      useRegion: false,
+    });
+    expect(experiment0).not.toHaveProperty('regionCmab');
+  });
+
+  it('should prefer regionCmab over cmab when both are present', () => {
+    const datafile = testDatafile.getTestProjectConfig();
+    datafile.experiments[0].cmab = {
+      attributeIds: ['808797688'],
+      trafficAllocation: 1000,
+    };
+    datafile.experiments[0].regionCmab = {
+      attributeIds: ['808797689'],
+      trafficAllocation: 9000,
+    };
+
+    const configObj = projectConfig.createProjectConfig(JSON.stringify(datafile));
+
+    const experiment0 = configObj.experiments[0];
+    expect(experiment0.cmab).toEqual({
+      trafficAllocation: 9000,
+      attributeIds: ['808797689'],
+      useRegion: true,
+    });
+    expect(experiment0).not.toHaveProperty('regionCmab');
+  });
+
+  it('should populate cmab from regionCmab for group experiments', () => {
+    const datafile = testDatafile.getTestProjectConfig();
+    const groupExperiment = datafile.groups[0].experiments[0];
+    groupExperiment.regionCmab = {
+      attributeIds: ['808797688'],
+      trafficAllocation: 4321,
+    };
+
+    const configObj = projectConfig.createProjectConfig(JSON.stringify(datafile));
+
+    const parsedGroupExperiment = configObj.experimentIdMap[groupExperiment.id];
+    expect(parsedGroupExperiment.groupId).toBe(datafile.groups[0].id);
+    expect(parsedGroupExperiment.cmab).toEqual({
+      trafficAllocation: 4321,
+      attributeIds: ['808797688'],
+      useRegion: true,
+    });
+    expect(parsedGroupExperiment).not.toHaveProperty('regionCmab');
+    expect(configObj.groupIdMap[datafile.groups[0].id].experiments[0]).not.toHaveProperty('regionCmab');
+  });
+
+  it('should populate cmab from regionCmab for rollout experiments', () => {
+    const datafile = testDatafile.getTestDecideProjectConfig();
+    const rolloutExperiment = datafile.rollouts[0].experiments[0];
+    rolloutExperiment.regionCmab = {
+      attributeIds: ['808797688'],
+      trafficAllocation: 6000,
+    };
+
+    const configObj = projectConfig.createProjectConfig(JSON.stringify(datafile));
+
+    const parsedRolloutExperiment = configObj.experimentIdMap[rolloutExperiment.id];
+    expect(parsedRolloutExperiment.isRollout).toBe(true);
+    expect(parsedRolloutExperiment.cmab).toEqual({
+      trafficAllocation: 6000,
+      attributeIds: ['808797688'],
+      useRegion: true,
+    });
+    expect(parsedRolloutExperiment).not.toHaveProperty('regionCmab');
   });
 });
 

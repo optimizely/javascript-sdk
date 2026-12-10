@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,7 +19,7 @@ import { IOptimizelyUserContext } from "../../../optimizely_user_context";
 import { ProjectConfig } from "../../../project_config/project_config"
 import { OptimizelyDecideOption, UserAttributes } from "../../../shared_types"
 import { CacheWithRemove } from "../../../utils/cache/cache";
-import { CmabClient } from "./cmab_client";
+import { CmabClient, DEFAULT_CMAB_REGION } from "./cmab_client";
 import { v4 as uuidV4 } from 'uuid';
 import murmurhash from "murmurhash";
 import { DecideOptionsMap } from "..";
@@ -110,10 +110,11 @@ export class DefaultCmabService implements CmabService {
   ): Promise<CmabDecision> {
     const userId = userContext.getUserId();
     const filteredAttributes = this.filterAttributes(projectConfig, userContext, ruleId);
+    const region = this.getRegion(projectConfig, ruleId);
 
     if (options[OptimizelyDecideOption.IGNORE_CMAB_CACHE]) {
       this.logger?.debug(IGNORE_CMAB_CACHE, userId, ruleId);
-      return this.fetchDecision(ruleId, userId, filteredAttributes);
+      return this.fetchDecision(ruleId, userId, filteredAttributes, region);
     }
 
     if (options[OptimizelyDecideOption.RESET_CMAB_CACHE]) {
@@ -145,7 +146,7 @@ export class DefaultCmabService implements CmabService {
       this.logger?.debug(CMAB_CACHE_MISS, userId, ruleId);
     }
 
-    const variation = await this.fetchDecision(ruleId, userId, filteredAttributes);
+    const variation = await this.fetchDecision(ruleId, userId, filteredAttributes, region);
     this.cmabCache.save(cacheKey, { 
       attributesHash,
       variationId: variation.variationId,
@@ -159,10 +160,17 @@ export class DefaultCmabService implements CmabService {
     ruleId: string,
     userId: string,
     attributes: UserAttributes,
+    region: string,
   ): Promise<CmabDecision> {
     const cmabUuid = uuidV4();
-    const variationId = await this.cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid);
+    const variationId = await this.cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid, region);
     return { variationId, cmabUuid };
+  }
+
+  private getRegion(projectConfig: ProjectConfig, ruleId: string): string {
+    const experiment = projectConfig.experimentIdMap[ruleId];
+    // Non-regional CMAB experiments always run in the default region, whatever the datafile region is.
+    return experiment?.cmab?.useRegion ? projectConfig.region : DEFAULT_CMAB_REGION;
   }
 
   private filterAttributes(

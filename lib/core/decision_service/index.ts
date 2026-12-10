@@ -74,6 +74,7 @@ import {
 } from 'log_message';
 import { OptimizelyError } from '../../error/optimizly_error';
 import { CmabService } from './cmab/cmab_service';
+import { isSupportedCmabRegion } from './cmab/cmab_client';
 import { Maybe, OpType } from '../../utils/type';
 import { Value } from '../../utils/promise/operation_value';
 import { Platform } from '../../platform_support';
@@ -114,6 +115,7 @@ export const USER_HAS_FORCED_DECISION_WITH_NO_RULE_SPECIFIED_BUT_INVALID =
 export const CMAB_NOT_SUPPORTED_IN_SYNC = 'CMAB is not supported in sync mode.';
 export const CMAB_FETCH_FAILED = 'Failed to fetch CMAB data for experiment %s.';
 export const CMAB_FETCHED_VARIATION_INVALID = 'Fetched variation %s for cmab experiment %s is invalid.';
+export const CMAB_UNSUPPORTED_REGION = 'Region %s is not supported for cmab experiment %s.';
 export const HOLDOUT_NOT_RUNNING = 'Holdout %s is not running.';
 export const USER_MEETS_CONDITIONS_FOR_HOLDOUT = 'User %s meets conditions for holdout %s.';
 export const USER_DOESNT_MEET_CONDITIONS_FOR_HOLDOUT = 'User %s does not meet conditions for holdout %s.';
@@ -413,6 +415,15 @@ export class DecisionService {
         error: false,
         result: {},
         reasons: bucketerResult.reasons,
+      });
+    }
+
+    if (experiment.cmab?.useRegion && !isSupportedCmabRegion(configObj.region)) {
+      this.logger?.error(CMAB_UNSUPPORTED_REGION, configObj.region, experiment.key);
+      return Value.of(op, {
+        error: false, // not considered an error, the evaluation should continue to next rule
+        result: {},
+        reasons: [[CMAB_UNSUPPORTED_REGION, configObj.region, experiment.key]],
       });
     }
     

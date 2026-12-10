@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,12 +18,15 @@ import { describe, it, expect, vi } from 'vitest';
 
 import { DefaultCmabService } from './cmab_service';
 import { getMockSyncCache } from '../../../tests/mock/mock_cache';
-import { ProjectConfig } from '../../../project_config/project_config';
-import { OptimizelyDecideOption, UserAttributes } from '../../../shared_types';
+import { createProjectConfig, ProjectConfig } from '../../../project_config/project_config';
+import { Experiment, OptimizelyDecideOption, UserAttributes } from '../../../shared_types';
 import OptimizelyUserContext from '../../../optimizely_user_context';
 import { validate as uuidValidate } from 'uuid';
 import { resolvablePromise } from '../../../utils/promise/resolvablePromise';
 import { exhaustMicrotasks } from '../../../tests/testUtils';
+import { getTestProjectConfig } from '../../../tests/test_data';
+import { DefaultCmabClient } from './cmab_client';
+import { getMockAbortableRequest, getMockRequestHandler } from '../../../tests/mock/mock_request_handler';
 
 const mockProjectConfig = (): ProjectConfig => ({
   experimentIdMap: {
@@ -61,6 +64,18 @@ const mockProjectConfig = (): ProjectConfig => ({
     },
   }
 } as any);
+
+const setUseRegion = (config: ProjectConfig, ruleId: string, useRegion: boolean) => {
+  const experiment = config.experimentIdMap[ruleId];
+  experiment.cmab = { ...experiment.cmab, useRegion } as Experiment['cmab'];
+};
+
+const mockRegionProjectConfig = (region: ProjectConfig['region'], useRegion: boolean): ProjectConfig => {
+  const config = mockProjectConfig();
+  config.region = region;
+  setUseRegion(config, '1234', useRegion);
+  return config;
+};
 
 const mockUserContext = (userId: string, attributes: UserAttributes): OptimizelyUserContext => new OptimizelyUserContext({
   userId,
@@ -506,5 +521,162 @@ describe('DefaultCmabService', () => {
       const result = await resultPromises[i];
       expect(result.variationId).toBe(`${123 + i}`);
     }
+  });
+
+  describe('region', () => {
+    const getRegionArg = (fetchDecision: ReturnType<typeof vi.fn>, call = 0) => fetchDecision.mock.calls[call][4];
+
+    it('should pass US region to cmabClient for a non-regional cmab experiment even if datafile region is EU', async () => {
+      const mockCmabClient = {
+        fetchDecision: vi.fn().mockResolvedValue('123'),
+      };
+
+      const cmabService = new DefaultCmabService({
+        cmabCache: getMockSyncCache(),
+        cmabClient: mockCmabClient,
+      });
+
+      const projectConfig = mockRegionProjectConfig('EU', false);
+      const userContext = mockUserContext('user123', { country: 'US' });
+
+      const variation = await cmabService.getDecision(projectConfig, userContext, '1234', {});
+
+      expect(variation.variationId).toBe('123');
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledOnce();
+      expect(getRegionArg(mockCmabClient.fetchDecision)).toBe('US');
+    });
+
+    it('should pass datafile EU region to cmabClient for a regional cmab experiment', async () => {
+      const mockCmabClient = {
+        fetchDecision: vi.fn().mockResolvedValue('123'),
+      };
+
+      const cmabService = new DefaultCmabService({
+        cmabCache: getMockSyncCache(),
+        cmabClient: mockCmabClient,
+      });
+
+      const projectConfig = mockRegionProjectConfig('EU', true);
+      const userContext = mockUserContext('user123', { country: 'US', age: '25' });
+
+      const variation = await cmabService.getDecision(projectConfig, userContext, '1234', {});
+
+      expect(variation.variationId).toBe('123');
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledOnce();
+      const [ruleIdArg, userIdArg, attributesArg, cmabUuidArg, regionArg] = mockCmabClient.fetchDecision.mock.calls[0];
+      expect(ruleIdArg).toBe('1234');
+      expect(userIdArg).toBe('user123');
+      expect(attributesArg).toEqual({ '66': 'US', '77': '25' });
+      expect(cmabUuidArg).toBe(variation.cmabUuid);
+      expect(regionArg).toBe('EU');
+    });
+
+    it('should pass US region to cmabClient for a regional cmab experiment when datafile has no region', async () => {
+      const mockCmabClient = {
+        fetchDecision: vi.fn().mockResolvedValue('123'),
+      };
+
+      const cmabService = new DefaultCmabService({
+        cmabCache: getMockSyncCache(),
+        cmabClient: mockCmabClient,
+      });
+
+      const datafile = getTestProjectConfig();
+      delete datafile.region;
+      datafile.experiments[0].regionCmab = {
+        attributeIds: ['111094'],
+        trafficAllocation: 5000,
+      };
+      const projectConfig = createProjectConfig(JSON.stringify(datafile));
+      const userContext = mockUserContext('user123', { browser_type: 'chrome' });
+
+      await cmabService.getDecision(projectConfig, userContext, '111127', {});
+
+      expect(projectConfig.experimentIdMap['111127'].cmab?.useRegion).toBe(true);
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledOnce();
+      expect(mockCmabClient.fetchDecision.mock.calls[0][2]).toEqual({ '111094': 'chrome' });
+      expect(getRegionArg(mockCmabClient.fetchDecision)).toBe('US');
+    });
+
+    it('should resolve the region per experiment when IGNORE_CMAB_CACHE option is provided', async () => {
+      const mockCmabClient = {
+        fetchDecision: vi.fn().mockResolvedValue('123'),
+      };
+
+      const cmabService = new DefaultCmabService({
+        cmabCache: getMockSyncCache(),
+        cmabClient: mockCmabClient,
+      });
+
+      const projectConfig = mockRegionProjectConfig('EU', true);
+      setUseRegion(projectConfig, '5678', false);
+      const userContext = mockUserContext('user123', { country: 'US' });
+      const options = { [OptimizelyDecideOption.IGNORE_CMAB_CACHE]: true };
+
+      await cmabService.getDecision(projectConfig, userContext, '1234', options);
+      await cmabService.getDecision(projectConfig, userContext, '5678', options);
+
+      expect(mockCmabClient.fetchDecision).toHaveBeenCalledTimes(2);
+      expect(mockCmabClient.fetchDecision.mock.calls[0][0]).toBe('1234');
+      expect(getRegionArg(mockCmabClient.fetchDecision, 0)).toBe('EU');
+      expect(mockCmabClient.fetchDecision.mock.calls[1][0]).toBe('5678');
+      expect(getRegionArg(mockCmabClient.fetchDecision, 1)).toBe('US');
+    });
+
+    describe('with DefaultCmabClient', () => {
+      const getRequestUrl = async (
+        datafileRegion: string | undefined,
+        cmabField: 'cmab' | 'regionCmab',
+        predictionEndpointTemplate?: string,
+      ) => {
+        const requestHandler = getMockRequestHandler();
+        requestHandler.makeRequest.mockReturnValue(getMockAbortableRequest(Promise.resolve({
+          statusCode: 200,
+          body: JSON.stringify({ predictions: [{ variation_id: '111128' }] }),
+          headers: {},
+        })));
+
+        const cmabService = new DefaultCmabService({
+          cmabCache: getMockSyncCache(),
+          cmabClient: new DefaultCmabClient({ requestHandler, predictionEndpointTemplate }),
+        });
+
+        const datafile = getTestProjectConfig();
+        if (datafileRegion === undefined) {
+          delete datafile.region;
+        } else {
+          datafile.region = datafileRegion;
+        }
+        datafile.experiments[0][cmabField] = {
+          attributeIds: ['111094'],
+          trafficAllocation: 5000,
+        };
+        const projectConfig = createProjectConfig(JSON.stringify(datafile));
+        const userContext = mockUserContext('user123', { browser_type: 'chrome' });
+
+        const decision = await cmabService.getDecision(projectConfig, userContext, '111127', {});
+
+        expect(decision.variationId).toBe('111128');
+        expect(requestHandler.makeRequest).toHaveBeenCalledOnce();
+        return requestHandler.makeRequest.mock.calls[0][0];
+      };
+
+      it('should request the EU prediction endpoint for a regional cmab experiment in an EU datafile', async () => {
+        expect(await getRequestUrl('EU', 'regionCmab')).toBe('https://eu.prediction.cmab.optimizely.com/predict/111127');
+      });
+
+      it('should request the US prediction endpoint for a regional cmab experiment in a datafile without region', async () => {
+        expect(await getRequestUrl(undefined, 'regionCmab')).toBe('https://prediction.cmab.optimizely.com/predict/111127');
+      });
+
+      it('should request the US prediction endpoint for a non-regional cmab experiment in an EU datafile', async () => {
+        expect(await getRequestUrl('EU', 'cmab')).toBe('https://prediction.cmab.optimizely.com/predict/111127');
+      });
+
+      it('should request the user supplied endpoint for a regional cmab experiment in an EU datafile', async () => {
+        expect(await getRequestUrl('EU', 'regionCmab', 'https://custom.example.com/predict/%s'))
+          .toBe('https://custom.example.com/predict/111127');
+      });
+    });
   });
 });

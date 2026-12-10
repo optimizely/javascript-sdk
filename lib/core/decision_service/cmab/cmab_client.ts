@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -31,10 +31,27 @@ export interface CmabClient {
     userId: string,
     attributes: UserAttributes,
     cmabUuid: string,
+    region?: string,
   ): Promise<string>
 }
 
+export const DEFAULT_CMAB_REGION = 'US';
+
 const DEFAULT_CMAB_PREDICTION_ENDPOINT = 'https://prediction.cmab.optimizely.com/predict/%s';
+
+const CMAB_PREDICTION_ENDPOINTS = new Map<string, string>([
+  [DEFAULT_CMAB_REGION, DEFAULT_CMAB_PREDICTION_ENDPOINT],
+  ['EU', 'https://eu.prediction.cmab.optimizely.com/predict/%s'],
+]);
+
+export const getCmabPredictionEndpoint = (region?: string): string | undefined => {
+  const normalizedRegion = region ? String(region).toUpperCase() : DEFAULT_CMAB_REGION;
+  return CMAB_PREDICTION_ENDPOINTS.get(normalizedRegion);
+};
+
+export const isSupportedCmabRegion = (region?: string): boolean => {
+  return getCmabPredictionEndpoint(region) !== undefined;
+};
 
 export type RetryConfig = {
   maxRetries: number,
@@ -50,14 +67,12 @@ export type CmabClientConfig = {
 export class DefaultCmabClient implements CmabClient {
   private requestHandler: RequestHandler;
   private retryConfig?: RetryConfig;
-  private predictionEndpointTemplate: string = DEFAULT_CMAB_PREDICTION_ENDPOINT;
+  private predictionEndpointTemplate?: string;
 
   constructor(config: CmabClientConfig) {
     this.requestHandler = config.requestHandler;
     this.retryConfig = config.retryConfig;
-    if (config.predictionEndpointTemplate) {
-      this.predictionEndpointTemplate = config.predictionEndpointTemplate;
-    }
+    this.predictionEndpointTemplate = config.predictionEndpointTemplate;
   }
 
   async fetchDecision(
@@ -65,8 +80,12 @@ export class DefaultCmabClient implements CmabClient {
     userId: string,
     attributes: UserAttributes,
     cmabUuid: string,
+    region: string = DEFAULT_CMAB_REGION,
   ): Promise<string> {
-    const url = sprintf(this.predictionEndpointTemplate, ruleId);
+    const endpointTemplate = this.predictionEndpointTemplate
+      || getCmabPredictionEndpoint(region)
+      || DEFAULT_CMAB_PREDICTION_ENDPOINT;
+    const url = sprintf(endpointTemplate, ruleId);
 
     const cmabAttributes = Object.keys(attributes).map((key) => ({
       id: key,

@@ -19,7 +19,7 @@ import {
   USER_HAS_NO_FORCED_VARIATION
 } from 'log_message';
 import { beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
-import { CMAB_DUMMY_ENTITY_ID, CMAB_FETCH_FAILED, DecisionService, TARGETED_DELIVERY_EXCLUDED_FROM_HOLDOUT } from '.';
+import { CMAB_DUMMY_ENTITY_ID, CMAB_FETCH_FAILED, CMAB_UNSUPPORTED_REGION, DecisionService, TARGETED_DELIVERY_EXCLUDED_FROM_HOLDOUT } from '.';
 import OptimizelyUserContext from '../../optimizely_user_context';
 import { createProjectConfig, ProjectConfig } from '../../project_config/project_config';
 import { BucketerParams, Experiment, ExperimentBucketMap, Holdout, OptimizelyDecideOption, UserAttributes, UserProfile } from '../../shared_types';
@@ -1575,6 +1575,223 @@ describe('DecisionService', () => {
         '2003', // id of exp_3
         {},
       );
+    });
+
+    describe('cmab region', () => {
+      const getCmabRegionConfig = (region: string | undefined, useRegion: boolean, flagExperimentIds?: string[]) => {
+        const datafile = getDecisionTestDatafile();
+        if (region !== undefined) {
+          datafile.region = region;
+        }
+        const cmabExperiment = datafile.experiments.find((exp: { key: string }) => exp.key === 'exp_3');
+        delete cmabExperiment.cmab;
+        const cmabConfig = {
+          attributeIds: ['7001'],
+          trafficAllocation: 10000,
+        };
+        if (useRegion) {
+          cmabExperiment.regionCmab = cmabConfig;
+        } else {
+          cmabExperiment.cmab = cmabConfig;
+        }
+        if (flagExperimentIds) {
+          datafile.featureFlags[0].experimentIds = flagExperimentIds;
+        }
+        return createProjectConfig(JSON.stringify(datafile));
+      };
+
+      const getCmabUser = () => new OptimizelyUserContext({
+        optimizely: {} as any,
+        userId: 'tester',
+        attributes: {
+          country: 'BD',
+          age: 80, // should satisfy audience condition for exp_3 which is cmab and not others
+        },
+      });
+
+      const mockBucketIntoRules = (...ruleKeys: string[]) => {
+        mockBucket.mockImplementation((param: BucketerParams) => {
+          if (ruleKeys.includes(param.experimentKey)) {
+            return { result: param.trafficAllocationConfig[0].entityId, reasons: [] };
+          }
+          return {
+            result: null,
+            reasons: [],
+          };
+        });
+      };
+
+      const expectUnsupportedRegionNotLogged = (logger: MockLogger) => {
+        expect(logger.error).not.toHaveBeenCalledWith(CMAB_UNSUPPORTED_REGION, expect.anything(), expect.anything());
+      };
+
+      it.each(['EU', 'eu', undefined])('should get decision from cmab service for a regional cmab experiment when datafile region is %s', async (region) => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = getCmabRegionConfig(region, true);
+        const user = getCmabUser();
+
+        mockBucketIntoRules('exp_3');
+        cmabService.getDecision.mockResolvedValue({
+          variationId: '5003',
+          cmabUuid: 'uuid-test',
+        });
+
+        const feature = config.featureKeyMap['flag_1'];
+        const value = decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get();
+        expect(value).toBeInstanceOf(Promise);
+
+        const variation = (await value)[0];
+        expect(config.experimentKeyMap['exp_3'].cmab?.useRegion).toBe(true);
+        expect(variation.error).toBeFalsy();
+        expect(variation.result).toEqual({
+          cmabUuid: 'uuid-test',
+          experiment: config.experimentKeyMap['exp_3'],
+          variation: config.variationIdMap['5003'],
+          decisionSource: DECISION_SOURCES.FEATURE_TEST,
+        });
+
+        verifyBucketCall(mockBucket, 0, config, config.experimentKeyMap['exp_3'], user);
+        expect(cmabService.getDecision).toHaveBeenCalledTimes(1);
+        expect(cmabService.getDecision).toHaveBeenCalledWith(
+          config,
+          user,
+          '2003', // id of exp_3
+          {},
+        );
+        expectUnsupportedRegionNotLogged(logger!);
+      });
+
+      it('should not call cmab service and should fall through to rollout for a regional cmab experiment \
+          when datafile region is unsupported', async () => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = getCmabRegionConfig('APAC', true);
+        const user = getCmabUser();
+
+        mockBucketIntoRules('exp_3', 'default-rollout-key');
+
+        const feature = config.featureKeyMap['flag_1'];
+        const value = decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get();
+        expect(value).toBeInstanceOf(Promise);
+
+        const variation = (await value)[0];
+        expect(variation.error).toBeFalsy();
+        expect(variation.result).toEqual({
+          experiment: config.experimentKeyMap['default-rollout-key'],
+          variation: config.variationIdMap['5007'],
+          decisionSource: DECISION_SOURCES.ROLLOUT,
+        });
+        expect(variation.reasons).toContainEqual([CMAB_UNSUPPORTED_REGION, 'APAC', 'exp_3']);
+
+        verifyBucketCall(mockBucket, 0, config, config.experimentKeyMap['exp_3'], user);
+        expect(cmabService.getDecision).not.toHaveBeenCalled();
+        expect(logger?.error).toHaveBeenCalledWith(CMAB_UNSUPPORTED_REGION, 'APAC', 'exp_3');
+      });
+
+      it('should not call cmab service and should fall through to the next experiment rule for a regional cmab experiment \
+          when datafile region is unsupported', async () => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = getCmabRegionConfig('APAC', true, ['2003', '2002', '2001']);
+        const user = new OptimizelyUserContext({
+          optimizely: {} as any,
+          userId: 'tester',
+          attributes: {
+            age: 15, // should satisfy audience condition for all experiments
+          },
+        });
+
+        mockBucketIntoRules('exp_3', 'exp_2');
+
+        const feature = config.featureKeyMap['flag_1'];
+        const variation = (await decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get())[0];
+
+        expect(variation.error).toBeFalsy();
+        expect(variation.result).toEqual({
+          experiment: config.experimentKeyMap['exp_2'],
+          variation: config.variationIdMap['5002'],
+          decisionSource: DECISION_SOURCES.FEATURE_TEST,
+        });
+        expect(variation.reasons).toContainEqual([CMAB_UNSUPPORTED_REGION, 'APAC', 'exp_3']);
+
+        verifyBucketCall(mockBucket, 0, config, config.experimentKeyMap['exp_3'], user);
+        expect(cmabService.getDecision).not.toHaveBeenCalled();
+        expect(logger?.error).toHaveBeenCalledTimes(1);
+        expect(logger?.error).toHaveBeenCalledWith(CMAB_UNSUPPORTED_REGION, 'APAC', 'exp_3');
+      });
+
+      it('should not log unsupported region for a regional cmab experiment if user is not bucketed into it', async () => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = getCmabRegionConfig('APAC', true);
+        const user = getCmabUser();
+
+        mockBucketIntoRules('default-rollout-key');
+
+        const feature = config.featureKeyMap['flag_1'];
+        const variation = (await decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get())[0];
+
+        expect(variation.result).toEqual({
+          experiment: config.experimentKeyMap['default-rollout-key'],
+          variation: config.variationIdMap['5007'],
+          decisionSource: DECISION_SOURCES.ROLLOUT,
+        });
+        expect(variation.reasons).not.toContainEqual([CMAB_UNSUPPORTED_REGION, 'APAC', 'exp_3']);
+        expect(cmabService.getDecision).not.toHaveBeenCalled();
+        expectUnsupportedRegionNotLogged(logger!);
+      });
+
+      it('should get decision from cmab service for a non-regional cmab experiment even if datafile region is unsupported', async () => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = getCmabRegionConfig('APAC', false);
+        const user = getCmabUser();
+
+        mockBucketIntoRules('exp_3');
+        cmabService.getDecision.mockResolvedValue({
+          variationId: '5003',
+          cmabUuid: 'uuid-test',
+        });
+
+        const feature = config.featureKeyMap['flag_1'];
+        const variation = (await decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get())[0];
+
+        expect(config.experimentKeyMap['exp_3'].cmab?.useRegion).toBe(false);
+        expect(variation.error).toBeFalsy();
+        expect(variation.result).toEqual({
+          cmabUuid: 'uuid-test',
+          experiment: config.experimentKeyMap['exp_3'],
+          variation: config.variationIdMap['5003'],
+          decisionSource: DECISION_SOURCES.FEATURE_TEST,
+        });
+        expect(variation.reasons).not.toContainEqual([CMAB_UNSUPPORTED_REGION, 'APAC', 'exp_3']);
+
+        expect(cmabService.getDecision).toHaveBeenCalledTimes(1);
+        expect(cmabService.getDecision).toHaveBeenCalledWith(
+          config,
+          user,
+          '2003', // id of exp_3
+          {},
+        );
+        expectUnsupportedRegionNotLogged(logger!);
+      });
+
+      it('should return error decision if cmab service fails for a regional cmab experiment in a supported region', async () => {
+        const { decisionService, cmabService } = getDecisionService();
+        const config = getCmabRegionConfig('EU', true);
+        const user = getCmabUser();
+
+        mockBucketIntoRules('exp_3');
+        cmabService.getDecision.mockRejectedValue(new Error('I am an error'));
+
+        const feature = config.featureKeyMap['flag_1'];
+        const variation = (await decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get())[0];
+
+        expect(variation.error).toBe(true);
+        expect(variation.result).toEqual({
+          experiment: config.experimentKeyMap['exp_3'],
+          variation: null,
+          decisionSource: DECISION_SOURCES.FEATURE_TEST,
+        });
+        expect(variation.reasons).toContainEqual([CMAB_FETCH_FAILED, 'exp_3']);
+        expect(cmabService.getDecision).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('should use userProfileServiceAsync if available and sync user profile service is unavialable', async () => {

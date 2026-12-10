@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 
 import { describe, it, expect, vi, Mocked, Mock, MockInstance, beforeEach, afterEach } from 'vitest';
 
-import { DefaultCmabClient } from './cmab_client';
+import { DefaultCmabClient, getCmabPredictionEndpoint, isSupportedCmabRegion } from './cmab_client';
 import { getMockAbortableRequest, getMockRequestHandler } from '../../../tests/mock/mock_request_handler';
 import { RequestHandler } from '../../../utils/http_request_handler/http';
 import { advanceTimersByTime, exhaustMicrotasks } from '../../../tests/testUtils';
@@ -400,5 +400,129 @@ describe('DefaultCmabClient', () => {
     expect(variation).toBe('var999');
     expect(mockMakeRequest.mock.calls.length).toBe(1);
     expect(requestUrl).toBe('https://prediction.cmab.optimizely.com/predict/555');
+  });
+
+  describe('region based prediction endpoint', () => {
+    const US_ENDPOINT = 'https://prediction.cmab.optimizely.com/predict/rule123';
+    const EU_ENDPOINT = 'https://eu.prediction.cmab.optimizely.com/predict/rule123';
+    const CUSTOM_ENDPOINT_TEMPLATE = 'https://custom.example.com/predict/%s';
+    const CUSTOM_ENDPOINT = 'https://custom.example.com/predict/rule123';
+
+    const fetchAndGetRequestUrl = async (region?: string, predictionEndpointTemplate?: string) => {
+      const requestHandler = getMockRequestHandler();
+      const mockMakeRequest: MockInstance<RequestHandler['makeRequest']> = requestHandler.makeRequest;
+      mockMakeRequest.mockReturnValue(getMockAbortableRequest(mockSuccessResponse('var123')));
+
+      const cmabClient = new DefaultCmabClient({
+        requestHandler,
+        predictionEndpointTemplate,
+      });
+
+      const variation = await cmabClient.fetchDecision('rule123', 'user123', { browser: 'chrome' }, 'uuid123', region);
+
+      expect(variation).toBe('var123');
+      expect(mockMakeRequest).toHaveBeenCalledOnce();
+      return mockMakeRequest.mock.calls[0][0];
+    };
+
+    it.each([
+      { region: undefined, expected: US_ENDPOINT },
+      { region: 'US', expected: US_ENDPOINT },
+      { region: 'EU', expected: EU_ENDPOINT },
+      { region: 'eu', expected: EU_ENDPOINT },
+      { region: 'Eu', expected: EU_ENDPOINT },
+      { region: 'us', expected: US_ENDPOINT },
+      { region: 'APAC', expected: US_ENDPOINT },
+      { region: '', expected: US_ENDPOINT },
+    ])('should request $expected for region $region', async ({ region, expected }) => {
+      expect(await fetchAndGetRequestUrl(region)).toBe(expected);
+    });
+
+    it('should send the same request payload regardless of region', async () => {
+      const requestHandler = getMockRequestHandler();
+      const mockMakeRequest: MockInstance<RequestHandler['makeRequest']> = requestHandler.makeRequest;
+      mockMakeRequest.mockReturnValue(getMockAbortableRequest(mockSuccessResponse('var123')));
+
+      const cmabClient = new DefaultCmabClient({ requestHandler });
+      const attributes = { browser: 'chrome', isMobile: true };
+
+      await cmabClient.fetchDecision('rule123', 'user123', attributes, 'uuid123', 'EU');
+
+      const [, headers, method, data] = mockMakeRequest.mock.calls[0];
+      expect(method).toBe('POST');
+      expect(headers).toEqual({ 'Content-Type': 'application/json' });
+      expect(JSON.parse(data!).instances).toEqual([
+        {
+          visitorId: 'user123',
+          experimentId: 'rule123',
+          attributes: [
+            { id: 'browser', value: 'chrome', type: 'custom_attribute' },
+            { id: 'isMobile', value: true, type: 'custom_attribute' },
+          ],
+          cmabUUID: 'uuid123',
+        },
+      ]);
+    });
+
+    it('should use the EU endpoint on every retry attempt', async () => {
+      const requestHandler = getMockRequestHandler();
+      const mockMakeRequest: MockInstance<RequestHandler['makeRequest']> = requestHandler.makeRequest;
+      mockMakeRequest.mockReturnValueOnce(getMockAbortableRequest(mockErrorResponse(500)))
+        .mockReturnValueOnce(getMockAbortableRequest(mockSuccessResponse('var123')));
+
+      const cmabClient = new DefaultCmabClient({
+        requestHandler,
+        retryConfig: {
+          maxRetries: 2,
+        },
+      });
+
+      const variation = await cmabClient.fetchDecision('rule123', 'user123', {}, 'uuid123', 'EU');
+
+      expect(variation).toBe('var123');
+      expect(mockMakeRequest).toHaveBeenCalledTimes(2);
+      expect(mockMakeRequest.mock.calls[0][0]).toBe(EU_ENDPOINT);
+      expect(mockMakeRequest.mock.calls[1][0]).toBe(EU_ENDPOINT);
+    });
+
+    it.each([undefined, 'US', 'EU', 'APAC'])('should use the user supplied endpoint template for region %s', async (region) => {
+      expect(await fetchAndGetRequestUrl(region, CUSTOM_ENDPOINT_TEMPLATE)).toBe(CUSTOM_ENDPOINT);
+    });
+
+    it('should ignore an empty user supplied endpoint template and use the region endpoint', async () => {
+      expect(await fetchAndGetRequestUrl('EU', '')).toBe(EU_ENDPOINT);
+    });
+  });
+});
+
+describe('getCmabPredictionEndpoint', () => {
+  const US_ENDPOINT_TEMPLATE = 'https://prediction.cmab.optimizely.com/predict/%s';
+  const EU_ENDPOINT_TEMPLATE = 'https://eu.prediction.cmab.optimizely.com/predict/%s';
+
+  it.each([
+    { region: 'US', expected: US_ENDPOINT_TEMPLATE },
+    { region: 'EU', expected: EU_ENDPOINT_TEMPLATE },
+    { region: 'eu', expected: EU_ENDPOINT_TEMPLATE },
+    { region: 'Eu', expected: EU_ENDPOINT_TEMPLATE },
+    { region: undefined, expected: US_ENDPOINT_TEMPLATE },
+    { region: '', expected: US_ENDPOINT_TEMPLATE },
+    { region: 'APAC', expected: undefined },
+    { region: ' EU ', expected: undefined },
+  ])('should return $expected for region $region', ({ region, expected }) => {
+    expect(getCmabPredictionEndpoint(region)).toBe(expected);
+  });
+});
+
+describe('isSupportedCmabRegion', () => {
+  it.each([
+    { region: 'US', expected: true },
+    { region: 'EU', expected: true },
+    { region: 'Eu', expected: true },
+    { region: undefined, expected: true },
+    { region: '', expected: true },
+    { region: 'APAC', expected: false },
+    { region: ' EU ', expected: false },
+  ])('should return $expected for region $region', ({ region, expected }) => {
+    expect(isSupportedCmabRegion(region)).toBe(expected);
   });
 });
