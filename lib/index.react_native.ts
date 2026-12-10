@@ -70,6 +70,7 @@ export { createForwardingEventProcessor, createBatchEventProcessor } from './eve
 
 export { createOdpManager } from './odp/odp_manager_factory.react_native';
 export { createVuidManager } from './vuid/vuid_manager_factory.react_native';
+export { createSessionReplay } from './session_replay/session_replay_factory.react_native';
 
 export * from './common_exports';
 

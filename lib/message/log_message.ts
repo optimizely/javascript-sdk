@@ -70,6 +70,7 @@ export const CMAB_CACHE_HIT = 'Cache hit for user %s and rule %s.';
 export const CMAB_CACHE_ATTRIBUTES_MISMATCH = 'CMAB cache attributes mismatch for user %s and rule %s, fetching new decision.';
 export const CMAB_CACHE_MISS = 'Cache miss for user %s and rule %s.'; 
 export const ODP_IDENTIFY_NOT_DISPATCHED= 'ODP identify event is not dispatched (fewer than 2 valid identifiers).'
+export const SESSION_REPLAY_ATTRIBUTE_REPLACED = 'Attribute %s is set by the session replay module. The value provided for user %s is replaced in the event.';
 
 export const messages: string[] = [];
 

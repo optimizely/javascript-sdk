@@ -118,14 +118,14 @@ export const areEventContextsEqual = (eventA: UserEvent, eventB: UserEvent): boo
 const buildBaseEvent = <T extends  EventType>({
   configObj,
   userId,
-  userAttributes,
+  attributes,
   clientEngine,
   clientVersion,
   type,
 }: {
   configObj: ProjectConfig;
   userId: string;
-  userAttributes?: UserAttributes;
+  attributes?: UserAttributes;
   clientEngine: string;
   clientVersion: string;
   type: T;
@@ -146,7 +146,7 @@ const buildBaseEvent = <T extends  EventType>({
     },
     user: {
       id: userId,
-      attributes: buildVisitorAttributes(configObj, userAttributes),
+      attributes: buildVisitorAttributes(configObj, attributes),
     },
   };
 
@@ -157,7 +157,7 @@ export type ImpressionConfig = {
   userId: string;
   flagKey: string;
   enabled: boolean;
-  userAttributes?: UserAttributes;
+  attributes?: UserAttributes;
   clientEngine: string;
   clientVersion: string;
   configObj: ProjectConfig;
@@ -174,7 +174,7 @@ export const buildImpressionEvent = function({
   userId,
   flagKey,
   enabled,
-  userAttributes,
+  attributes,
   clientEngine,
   clientVersion,
 }: ImpressionConfig): ImpressionEvent {
@@ -192,7 +192,7 @@ export const buildImpressionEvent = function({
     ...buildBaseEvent({
       configObj,
       userId,
-      userAttributes,
+      attributes,
       clientEngine,
       clientVersion,
       type: 'impression',
@@ -224,7 +224,7 @@ export type ConversionConfig = {
   eventKey: string;
   eventTags?: EventTags;
   userId: string;
-  userAttributes?: UserAttributes;
+  attributes?: UserAttributes;
   clientEngine: string;
   clientVersion: string;
   configObj: ProjectConfig;
@@ -238,7 +238,7 @@ export type ConversionConfig = {
 export const buildConversionEvent = function({
   configObj,
   userId,
-  userAttributes,
+  attributes,
   clientEngine,
   clientVersion,
   eventKey,
@@ -254,7 +254,7 @@ export const buildConversionEvent = function({
     ...buildBaseEvent({
       configObj,
       userId,
-      userAttributes,
+      attributes,
       clientEngine,
       clientVersion,
       type: 'conversion',

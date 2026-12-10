@@ -48,6 +48,7 @@ export { createForwardingEventProcessor, createBatchEventProcessor } from './eve
 
 export { createOdpManager } from './odp/odp_manager_factory.node';
 export { createVuidManager } from './vuid/vuid_manager_factory.node';
+export { createSessionReplay } from './session_replay/session_replay_factory.node';
 
 export * from './common_exports';
 
