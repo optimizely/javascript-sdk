@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## [6.8.0-beta.1] - December 10, 2026
+## [6.8.0-beta] - December 10, 2026
 
 Beta release for Session Replay. Published under the npm `beta` tag; `latest` stays on 6.7.1.
 
