@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -113,7 +113,7 @@ export class DefaultCmabService implements CmabService {
 
     if (options[OptimizelyDecideOption.IGNORE_CMAB_CACHE]) {
       this.logger?.debug(IGNORE_CMAB_CACHE, userId, ruleId);
-      return this.fetchDecision(ruleId, userId, filteredAttributes);
+      return this.fetchDecision(projectConfig, ruleId, userId, filteredAttributes);
     }
 
     if (options[OptimizelyDecideOption.RESET_CMAB_CACHE]) {
@@ -145,7 +145,7 @@ export class DefaultCmabService implements CmabService {
       this.logger?.debug(CMAB_CACHE_MISS, userId, ruleId);
     }
 
-    const variation = await this.fetchDecision(ruleId, userId, filteredAttributes);
+    const variation = await this.fetchDecision(projectConfig, ruleId, userId, filteredAttributes);
     this.cmabCache.save(cacheKey, { 
       attributesHash,
       variationId: variation.variationId,
@@ -156,12 +156,16 @@ export class DefaultCmabService implements CmabService {
   }
 
   private async fetchDecision(
+    projectConfig: ProjectConfig,
     ruleId: string,
     userId: string,
     attributes: UserAttributes,
   ): Promise<CmabDecision> {
     const cmabUuid = uuidV4();
-    const variationId = await this.cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid);
+    const useRegion = projectConfig.experimentIdMap[ruleId]?.cmab?.useRegion;
+    const variationId = useRegion ?
+      await this.cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid, projectConfig.region) :
+      await this.cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid);
     return { variationId, cmabUuid };
   }
 

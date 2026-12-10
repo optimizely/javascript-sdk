@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 
 import { describe, it, expect, vi, Mocked, Mock, MockInstance, beforeEach, afterEach } from 'vitest';
 
-import { DefaultCmabClient } from './cmab_client';
+import { DefaultCmabClient, isSupportedCmabRegion } from './cmab_client';
 import { getMockAbortableRequest, getMockRequestHandler } from '../../../tests/mock/mock_request_handler';
 import { RequestHandler } from '../../../utils/http_request_handler/http';
 import { advanceTimersByTime, exhaustMicrotasks } from '../../../tests/testUtils';
@@ -400,5 +400,109 @@ describe('DefaultCmabClient', () => {
     expect(variation).toBe('var999');
     expect(mockMakeRequest.mock.calls.length).toBe(1);
     expect(requestUrl).toBe('https://prediction.cmab.optimizely.com/predict/555');
+  });
+
+  describe('region based prediction endpoint', () => {
+    const fetchRequestUrl = async (region?: string, predictionEndpointTemplate?: string): Promise<string> => {
+      const requestHandler = getMockRequestHandler();
+      const mockMakeRequest: MockInstance<RequestHandler['makeRequest']> = requestHandler.makeRequest;
+      mockMakeRequest.mockReturnValue(getMockAbortableRequest(mockSuccessResponse('var1')));
+
+      const cmabClient = new DefaultCmabClient({
+        requestHandler,
+        predictionEndpointTemplate,
+      });
+
+      const variation = region === undefined ?
+        await cmabClient.fetchDecision('rule1', 'user1', {}, 'uuid1') :
+        await cmabClient.fetchDecision('rule1', 'user1', {}, 'uuid1', region);
+
+      expect(variation).toBe('var1');
+      expect(mockMakeRequest).toHaveBeenCalledOnce();
+      return mockMakeRequest.mock.calls[0][0];
+    };
+
+    it('should use the default endpoint when region is not provided', async () => {
+      expect(await fetchRequestUrl()).toBe('https://prediction.cmab.optimizely.com/predict/rule1');
+    });
+
+    it('should use the US endpoint when region is US', async () => {
+      expect(await fetchRequestUrl('US')).toBe('https://prediction.cmab.optimizely.com/predict/rule1');
+    });
+
+    it('should use the EU endpoint when region is EU', async () => {
+      expect(await fetchRequestUrl('EU')).toBe('https://eu.prediction.cmab.optimizely.com/predict/rule1');
+    });
+
+    it('should match region case-insensitively', async () => {
+      expect(await fetchRequestUrl('eu')).toBe('https://eu.prediction.cmab.optimizely.com/predict/rule1');
+      expect(await fetchRequestUrl('us')).toBe('https://prediction.cmab.optimizely.com/predict/rule1');
+    });
+
+    it('should fall back to the default endpoint when region is unknown', async () => {
+      expect(await fetchRequestUrl('AP')).toBe('https://prediction.cmab.optimizely.com/predict/rule1');
+      expect(await fetchRequestUrl('')).toBe('https://prediction.cmab.optimizely.com/predict/rule1');
+    });
+
+    it('should use the custom prediction endpoint template for any region', async () => {
+      const customEndpoint = 'https://custom.example.com/predict/%s';
+      expect(await fetchRequestUrl(undefined, customEndpoint)).toBe('https://custom.example.com/predict/rule1');
+      expect(await fetchRequestUrl('US', customEndpoint)).toBe('https://custom.example.com/predict/rule1');
+      expect(await fetchRequestUrl('EU', customEndpoint)).toBe('https://custom.example.com/predict/rule1');
+      expect(await fetchRequestUrl('AP', customEndpoint)).toBe('https://custom.example.com/predict/rule1');
+    });
+
+    it('should use the region endpoint if the custom prediction endpoint template is empty', async () => {
+      expect(await fetchRequestUrl('EU', '')).toBe('https://eu.prediction.cmab.optimizely.com/predict/rule1');
+      expect(await fetchRequestUrl(undefined, '')).toBe('https://prediction.cmab.optimizely.com/predict/rule1');
+    });
+
+    it('should use the region endpoint for every retry attempt', async () => {
+      const requestHandler = getMockRequestHandler();
+      const mockMakeRequest: MockInstance<RequestHandler['makeRequest']> = requestHandler.makeRequest;
+      mockMakeRequest.mockReturnValueOnce(getMockAbortableRequest(Promise.reject('error')))
+        .mockReturnValueOnce(getMockAbortableRequest(mockErrorResponse(500)))
+        .mockReturnValueOnce(getMockAbortableRequest(mockSuccessResponse('var1')));
+
+      const cmabClient = new DefaultCmabClient({
+        requestHandler,
+        retryConfig: {
+          maxRetries: 5,
+        },
+      });
+
+      const variation = await cmabClient.fetchDecision('rule1', 'user1', {}, 'uuid1', 'EU');
+
+      expect(variation).toBe('var1');
+      expect(mockMakeRequest).toHaveBeenCalledTimes(3);
+      mockMakeRequest.mock.calls.forEach(([requestUrl, , method]) => {
+        expect(requestUrl).toBe('https://eu.prediction.cmab.optimizely.com/predict/rule1');
+        expect(method).toBe('POST');
+      });
+    });
+  });
+});
+
+describe('isSupportedCmabRegion', () => {
+  it('should return true for US and EU regardless of case', () => {
+    expect(isSupportedCmabRegion('US')).toBe(true);
+    expect(isSupportedCmabRegion('us')).toBe(true);
+    expect(isSupportedCmabRegion('EU')).toBe(true);
+    expect(isSupportedCmabRegion('eu')).toBe(true);
+    expect(isSupportedCmabRegion('Eu')).toBe(true);
+  });
+
+  it('should return false for any other region', () => {
+    expect(isSupportedCmabRegion('AP')).toBe(false);
+    expect(isSupportedCmabRegion('ap')).toBe(false);
+    expect(isSupportedCmabRegion('')).toBe(false);
+    expect(isSupportedCmabRegion('constructor')).toBe(false);
+    expect(isSupportedCmabRegion('__proto__')).toBe(false);
+  });
+
+  it('should return false without throwing for non-string region values', () => {
+    expect(isSupportedCmabRegion(123 as unknown as string)).toBe(false);
+    expect(isSupportedCmabRegion(null as unknown as string)).toBe(false);
+    expect(isSupportedCmabRegion({} as unknown as string)).toBe(false);
   });
 });
