@@ -74,6 +74,8 @@ describe('BrowserRequestHandler', () => {
       respond(status: number, headers: Record<string, string>, responseBody: string): void {
         this.status = status;
         this.responseHeaders = headers;
+        this.readyState = 2; // HEADERS_RECEIVED
+        this.onreadystatechange?.();
         this.responseText = responseBody;
         this.readyState = FakeXHR.DONE;
         this.onreadystatechange?.();
