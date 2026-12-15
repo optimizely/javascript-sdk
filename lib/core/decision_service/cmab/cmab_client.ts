@@ -44,8 +44,7 @@ export const CMAB_PREDICTION_ENDPOINTS: Record<Region, string> = {
 };
 
 const getRegionalPredictionEndpoint = (region: string): string | undefined => {
-  // the datafile region is not validated, so it may not be a string at runtime
-  const normalizedRegion = String(region).toUpperCase();
+  const normalizedRegion = region.toUpperCase();
   return CMAB_PREDICTION_ENDPOINTS.hasOwnProperty(normalizedRegion) ?
     CMAB_PREDICTION_ENDPOINTS[normalizedRegion as Region] : undefined;
 };

@@ -499,10 +499,4 @@ describe('isSupportedCmabRegion', () => {
     expect(isSupportedCmabRegion('constructor')).toBe(false);
     expect(isSupportedCmabRegion('__proto__')).toBe(false);
   });
-
-  it('should return false without throwing for non-string region values', () => {
-    expect(isSupportedCmabRegion(123 as unknown as string)).toBe(false);
-    expect(isSupportedCmabRegion(null as unknown as string)).toBe(false);
-    expect(isSupportedCmabRegion({} as unknown as string)).toBe(false);
-  });
 });
