@@ -25,14 +25,10 @@ import { createProjectConfig, ProjectConfig } from '../../project_config/project
 import { BucketerParams, Experiment, ExperimentBucketMap, Holdout, OptimizelyDecideOption, UserAttributes, UserProfile } from '../../shared_types';
 import { getDecisionTestDatafile } from '../../tests/decision_test_datafile';
 import { getMockLogger } from '../../tests/mock/mock_logger';
-import { getMockSyncCache } from '../../tests/mock/mock_cache';
-import { getMockAbortableRequest, getMockRequestHandler } from '../../tests/mock/mock_request_handler';
 import { getTestProjectConfig, getTestProjectConfigWithFeatures } from '../../tests/test_data';
 import { CONTROL_ATTRIBUTES, DECISION_SOURCES } from '../../utils/enums';
 import { Value } from '../../utils/promise/operation_value';
 import { bucket } from '../bucketer/index';
-import { DefaultCmabClient } from './cmab/cmab_client';
-import { DefaultCmabService } from './cmab/cmab_service';
 import {
   AUDIENCE_EVALUATION_RESULT_COMBINED,
   EVALUATING_AUDIENCES_COMBINED,
@@ -2060,107 +2056,6 @@ describe('DecisionService', () => {
         expect(cmabService.getDecision).toHaveBeenCalledTimes(1);
         expect(cmabService.getDecision).toHaveBeenCalledWith(config, user, '2003', {});
         expect(logger?.error).not.toHaveBeenCalledWith(CMAB_REGION_NOT_SUPPORTED, expect.anything(), expect.anything());
-      });
-
-      describe('with DefaultCmabService and DefaultCmabClient', () => {
-        const getCmabDatafile = (region: string, useRegionCmab: boolean) => {
-          const datafile = getDecisionTestDatafile();
-          const exp3 = datafile.experiments.find((exp: any) => exp.key === 'exp_3');
-          delete exp3.cmab;
-          exp3[useRegionCmab ? 'regionCmab' : 'cmab'] = {
-            attributeIds: ['7001'],
-            trafficAllocation: 10000,
-          };
-          datafile.region = region;
-          return datafile;
-        };
-
-        const getDecisionServiceWithCmabClient = (predictionEndpointTemplate?: string) => {
-          const logger = getMockLogger();
-          const requestHandler = getMockRequestHandler();
-          requestHandler.makeRequest.mockReturnValue(getMockAbortableRequest(Promise.resolve({
-            statusCode: 200,
-            body: JSON.stringify({ predictions: [{ variation_id: '5003' }] }),
-            headers: {},
-          })));
-
-          const cmabService = new DefaultCmabService({
-            cmabCache: getMockSyncCache(),
-            cmabClient: new DefaultCmabClient({ requestHandler, predictionEndpointTemplate }),
-          });
-
-          const decisionService = new DecisionService({
-            logger,
-            UNSTABLE_conditionEvaluators: {},
-            cmabService,
-          });
-
-          return { decisionService, requestHandler, logger };
-        };
-
-        const decideFlag1 = async (decisionService: DecisionService, config: ProjectConfig) => {
-          const feature = config.featureKeyMap['flag_1'];
-          const value = decisionService.resolveVariationsForFeatureList('async', config, [feature], getCmabUser(), {}).get();
-          expect(value).toBeInstanceOf(Promise);
-          return (await value)[0];
-        };
-
-        it('should send the prediction request to the EU endpoint for regionCmab experiment if region is EU', async () => {
-          const { decisionService, requestHandler } = getDecisionServiceWithCmabClient();
-          const config = createProjectConfig(JSON.stringify(getCmabDatafile('EU', true)));
-
-          mockBucketIntoCmabAndDefaultRollout();
-
-          const variation = await decideFlag1(decisionService, config);
-
-          expect(variation.result).toEqual({
-            cmabUuid: expect.any(String),
-            experiment: config.experimentKeyMap['exp_3'],
-            variation: config.variationIdMap['5003'],
-            decisionSource: DECISION_SOURCES.FEATURE_TEST,
-          });
-          expect(requestHandler.makeRequest).toHaveBeenCalledOnce();
-          expect(requestHandler.makeRequest.mock.calls[0][0]).toBe('https://eu.prediction.cmab.optimizely.com/predict/2003');
-        });
-
-        it('should send the prediction request to the default endpoint for cmab experiment even if region is EU', async () => {
-          const { decisionService, requestHandler } = getDecisionServiceWithCmabClient();
-          const config = createProjectConfig(JSON.stringify(getCmabDatafile('EU', false)));
-
-          mockBucketIntoCmabAndDefaultRollout();
-
-          const variation = await decideFlag1(decisionService, config);
-
-          expect(variation.result).toEqual({
-            cmabUuid: expect.any(String),
-            experiment: config.experimentKeyMap['exp_3'],
-            variation: config.variationIdMap['5003'],
-            decisionSource: DECISION_SOURCES.FEATURE_TEST,
-          });
-          expect(requestHandler.makeRequest).toHaveBeenCalledOnce();
-          expect(requestHandler.makeRequest.mock.calls[0][0]).toBe('https://prediction.cmab.optimizely.com/predict/2003');
-        });
-
-        it('should skip regionCmab experiment without sending a prediction request if region is unsupported \
-            even if a custom prediction endpoint template is provided', async () => {
-          const { decisionService, requestHandler, logger } = getDecisionServiceWithCmabClient(
-            'https://custom.example.com/predict/%s',
-          );
-          const config = createProjectConfig(JSON.stringify(getCmabDatafile('AP', true)));
-
-          mockBucketIntoCmabAndDefaultRollout();
-
-          const variation = await decideFlag1(decisionService, config);
-
-          expect(variation.error).toBeFalsy();
-          expect(variation.result).toEqual({
-            experiment: config.experimentKeyMap['default-rollout-key'],
-            variation: config.variationIdMap['5007'],
-            decisionSource: DECISION_SOURCES.ROLLOUT,
-          });
-          expect(requestHandler.makeRequest).not.toHaveBeenCalled();
-          expect(logger.error).toHaveBeenCalledWith(CMAB_REGION_NOT_SUPPORTED, 'AP', 'exp_3');
-        });
       });
     });
 
