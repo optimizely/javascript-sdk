@@ -16,7 +16,6 @@
 
 import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest';
 
-import { FakeXMLHttpRequest, FakeXMLHttpRequestStatic, fakeXhr } from 'nise';
 import { BrowserRequestHandler } from './request_handler.browser';
 import { getMockLogger } from '../../tests/mock/mock_logger';
 
@@ -26,19 +25,80 @@ describe('BrowserRequestHandler', () => {
   const dateString = 'Fri, 08 Mar 2019 18:57:18 GMT';
 
   describe('makeRequest', () => {
-    let mockXHR: FakeXMLHttpRequestStatic;
-    let xhrs: FakeXMLHttpRequest[];
+    let xhrs: FakeXHR[];
+    let onCreate: (request: FakeXHR) => void;
     let browserRequestHandler: BrowserRequestHandler;
+
+    class FakeXHR {
+      static readonly DONE = 4;
+
+      url = '';
+      method = '';
+      requestHeaders: Record<string, string> = {};
+      responseHeaders: Record<string, string> = {};
+      readyState = 0;
+      status = 0;
+      responseText = '';
+      timeout = 0;
+      onreadystatechange: (() => void) | null = null;
+      ontimeout: (() => void) | null = null;
+
+      constructor() {
+        onCreate(this);
+      }
+
+      open(method: string, url: string): void {
+        this.method = method;
+        this.url = url;
+      }
+
+      setRequestHeader(name: string, value: string): void {
+        this.requestHeaders[name] = value;
+      }
+
+      getAllResponseHeaders(): string {
+        return Object.entries(this.responseHeaders)
+          .map(([name, value]) => `${name}: ${value}`)
+          .join('\r\n');
+      }
+
+      send(): void {
+        // Response is driven explicitly via respond() or error() in each test.
+      }
+
+      abort(): void {
+        this.readyState = FakeXHR.DONE;
+        this.status = 0;
+      }
+
+      respond(status: number, headers: Record<string, string>, responseBody: string): void {
+        this.status = status;
+        this.responseHeaders = headers;
+        this.readyState = 2; // HEADERS_RECEIVED
+        this.onreadystatechange?.();
+        this.responseText = responseBody;
+        this.readyState = FakeXHR.DONE;
+        this.onreadystatechange?.();
+      }
+
+      error(): void {
+        this.status = 0;
+        this.readyState = FakeXHR.DONE;
+        this.onreadystatechange?.();
+      }
+    }
 
     beforeEach(() => {
       xhrs = [];
-      mockXHR = fakeXhr.useFakeXMLHttpRequest();
-      mockXHR.onCreate = (request): number => xhrs.push(request);
+      onCreate = (request): void => {
+        xhrs.push(request);
+      };
+      vi.stubGlobal('XMLHttpRequest', FakeXHR);
       browserRequestHandler = new BrowserRequestHandler({ logger: getMockLogger() });
     });
 
     afterEach(() => {
-      mockXHR.restore();
+      vi.unstubAllGlobals();
     });
 
     it('should make a GET request to the argument URL', async () => {
@@ -133,7 +193,7 @@ describe('BrowserRequestHandler', () => {
     it('should set a timeout on the request object', () => {
       const timeout = 60000;
       const onCreateMock = vi.fn();
-      mockXHR.onCreate = onCreateMock;
+      onCreate = onCreateMock;
 
       new BrowserRequestHandler({ logger: getMockLogger(), timeout }).makeRequest(host, {}, 'get');
 
