@@ -1,5 +1,5 @@
 /**
- * Copyright 2016-2024, Optimizely
+ * Copyright 2016-2024, 2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -220,6 +220,19 @@ const parseIntegrationConfig = (projectConfig: ProjectConfig) => {
   }
 }
 
+type DatafileExperiment = Experiment & {
+  regionCmab?: Omit<NonNullable<Experiment['cmab']>, 'useRegion'>;
+};
+
+const parseCmabConfig = (experiment: DatafileExperiment) => {
+  if (experiment.regionCmab) {
+    experiment.cmab = { ...experiment.regionCmab, useRegion: true };
+  } else if (experiment.cmab) {
+    experiment.cmab = { ...experiment.cmab, useRegion: false };
+  }
+  delete experiment.regionCmab;
+};
+
 const parseExperimentConfig = (projectConfig: ProjectConfig) => {
   projectConfig.experimentKeyMap = {};
   projectConfig.experimentIdMap = {};
@@ -227,6 +240,7 @@ const parseExperimentConfig = (projectConfig: ProjectConfig) => {
   projectConfig.variationVariableUsageMap = {};
 
   (projectConfig.experiments || []).forEach((experiment) => {
+    parseCmabConfig(experiment);
     projectConfig.experimentKeyMap[experiment.key] = experiment;
     projectConfig.experimentIdMap[experiment.id] = experiment;
 

@@ -19,7 +19,7 @@ import {
   USER_HAS_NO_FORCED_VARIATION
 } from 'log_message';
 import { beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
-import { CMAB_DUMMY_ENTITY_ID, CMAB_FETCH_FAILED, DecisionService, TARGETED_DELIVERY_EXCLUDED_FROM_HOLDOUT } from '.';
+import { CMAB_DUMMY_ENTITY_ID, CMAB_FETCH_FAILED, CMAB_REGION_NOT_SUPPORTED, DecisionService, TARGETED_DELIVERY_EXCLUDED_FROM_HOLDOUT } from '.';
 import OptimizelyUserContext from '../../optimizely_user_context';
 import { createProjectConfig, ProjectConfig } from '../../project_config/project_config';
 import { BucketerParams, Experiment, ExperimentBucketMap, Holdout, OptimizelyDecideOption, UserAttributes, UserProfile } from '../../shared_types';
@@ -1934,6 +1934,130 @@ describe('DecisionService', () => {
       expect(cmabService.getDecision).toHaveBeenCalledTimes(2);
     });
 
+    describe('cmab region', () => {
+      const getRegionDatafile = (region: string | undefined, useRegionCmab: boolean) => {
+        const datafile = getDecisionTestDatafile();
+        const exp3 = datafile.experiments.find((exp: any) => exp.key === 'exp_3');
+        if (useRegionCmab) {
+          exp3.regionCmab = exp3.cmab;
+          delete exp3.cmab;
+        }
+        if (region === undefined) {
+          delete datafile.region;
+        } else {
+          datafile.region = region;
+        }
+        return datafile;
+      };
+
+      const getCmabUser = () => new OptimizelyUserContext({
+        optimizely: {} as any,
+        userId: 'tester',
+        attributes: {
+          country: 'BD',
+          age: 80, // should satisfy audience condition for exp_3 which is cmab and not others
+        },
+      });
+
+      const mockBucketIntoCmabAndDefaultRollout = () => {
+        mockBucket.mockImplementation((param: BucketerParams) => {
+          const ruleKey = param.experimentKey;
+          if (ruleKey == 'exp_3' || ruleKey == 'default-rollout-key') {
+            return { result: param.trafficAllocationConfig[0].entityId, reasons: [] }
+          }
+          return {
+            result: null,
+            reasons: [],
+          }
+        });
+      };
+
+      it.each(['AP', 'ap', 'JP'])('should skip regionCmab experiment without calling cmab service \
+          and fall through to the next rule if region is %s', async (region) => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = createProjectConfig(JSON.stringify(getRegionDatafile(region, true)));
+        const user = getCmabUser();
+
+        mockBucketIntoCmabAndDefaultRollout();
+
+        const feature = config.featureKeyMap['flag_1'];
+        const value = decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get();
+        expect(value).toBeInstanceOf(Promise);
+
+        const variation = (await value)[0];
+        expect(variation.error).toBeFalsy();
+        expect(variation.result).toEqual({
+          experiment: config.experimentKeyMap['default-rollout-key'],
+          variation: config.variationIdMap['5007'],
+          decisionSource: DECISION_SOURCES.ROLLOUT,
+        });
+
+        expect(cmabService.getDecision).not.toHaveBeenCalled();
+        expect(mockBucket.mock.calls.some(([param]) => param.experimentKey === 'exp_3')).toBe(false);
+        expect(logger?.error).toHaveBeenCalledWith(CMAB_REGION_NOT_SUPPORTED, region, 'exp_3');
+        expect(variation.reasons).toContainEqual([CMAB_REGION_NOT_SUPPORTED, region, 'exp_3']);
+      });
+
+      it.each(['US', 'EU', 'eu', 'us', undefined])('should get decision from cmab service for regionCmab \
+          experiment if region is %s', async (region) => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = createProjectConfig(JSON.stringify(getRegionDatafile(region, true)));
+        const user = getCmabUser();
+
+        mockBucketIntoCmabAndDefaultRollout();
+
+        cmabService.getDecision.mockResolvedValue({
+          variationId: '5003',
+          cmabUuid: 'uuid-test',
+        });
+
+        const feature = config.featureKeyMap['flag_1'];
+        const value = decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get();
+        expect(value).toBeInstanceOf(Promise);
+
+        const variation = (await value)[0];
+        expect(variation.result).toEqual({
+          cmabUuid: 'uuid-test',
+          experiment: config.experimentKeyMap['exp_3'],
+          variation: config.variationIdMap['5003'],
+          decisionSource: DECISION_SOURCES.FEATURE_TEST,
+        });
+
+        expect(cmabService.getDecision).toHaveBeenCalledTimes(1);
+        expect(cmabService.getDecision).toHaveBeenCalledWith(config, user, '2003', {});
+        expect(logger?.error).not.toHaveBeenCalledWith(CMAB_REGION_NOT_SUPPORTED, expect.anything(), expect.anything());
+      });
+
+      it('should get decision from cmab service for cmab experiment even if region is unsupported', async () => {
+        const { decisionService, cmabService, logger } = getDecisionService({ logger: true });
+        const config = createProjectConfig(JSON.stringify(getRegionDatafile('AP', false)));
+        const user = getCmabUser();
+
+        mockBucketIntoCmabAndDefaultRollout();
+
+        cmabService.getDecision.mockResolvedValue({
+          variationId: '5003',
+          cmabUuid: 'uuid-test',
+        });
+
+        const feature = config.featureKeyMap['flag_1'];
+        const value = decisionService.resolveVariationsForFeatureList('async', config, [feature], user, {}).get();
+        expect(value).toBeInstanceOf(Promise);
+
+        const variation = (await value)[0];
+        expect(variation.result).toEqual({
+          cmabUuid: 'uuid-test',
+          experiment: config.experimentKeyMap['exp_3'],
+          variation: config.variationIdMap['5003'],
+          decisionSource: DECISION_SOURCES.FEATURE_TEST,
+        });
+
+        expect(config.experimentKeyMap['exp_3'].cmab?.useRegion).toBe(false);
+        expect(cmabService.getDecision).toHaveBeenCalledTimes(1);
+        expect(cmabService.getDecision).toHaveBeenCalledWith(config, user, '2003', {});
+        expect(logger?.error).not.toHaveBeenCalledWith(CMAB_REGION_NOT_SUPPORTED, expect.anything(), expect.anything());
+      });
+    });
 
     describe('holdout', () => {
       it('should return holdout variation when user is bucketed into running holdout', async () => {

@@ -1,5 +1,5 @@
 /**
- * Copyright 2016-2017, 2020, 2024, Optimizely
+ * Copyright 2016-2017, 2020, 2024, 2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -204,6 +204,19 @@ var schemaDefinition = {
             required: true,
           },
           cmab: {
+            type: 'object',
+            required: false,
+            properties: {
+              attributes: {
+                type: 'array',
+                items: {
+                  type: 'string',
+                },
+                required: true,
+              }
+            }
+          },
+          regionCmab: {
             type: 'object',
             required: false,
             properties: {
